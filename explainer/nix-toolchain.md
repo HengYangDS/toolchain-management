@@ -127,8 +127,8 @@ nix-darwin 的 homebrew 模块 + nix-homebrew 能把 taps、formula、cask、mas
 ## 推荐路径
 
 ```timeline
-现在 | 补单一源 | 已落地并提交：tools.toml 生成 Brewfile 与 Brewfile.uv，reconcile 只读对账（notes 41aa97a 起，至 d47ebf8）
-下一步 | 集中到本仓库 | 按 docs/plan-2026-12-17.md 阶段 2，把清单、脚本、清点与 runbook 迁到 toolchain-management
+现在 | 已集中到本仓库 | 清单、脚本、清点、runbook 与记录已迁入 toolchain-management（751da27）；notes 只留指针
+下一步 | 对账补盲 | docs/plan-2026-12-17.md 阶段 3：uv 主需求与钉版、非 leaf 的按请求安装、wheel 耐久位置
 暂缓 | Nix 试点 | owner 16:00 决定暂不做 Nix 采用决定
 暂缓 | Nix 顶层声明 | 只读 dry-run：cleanup=check 对 Brewfile 零差异才继续
 ```

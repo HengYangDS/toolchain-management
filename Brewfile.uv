@@ -1,0 +1,32 @@
+# Generated from tools.toml by libexec/tools-manifest.py; edit tools.toml and run generate.
+# uv tool recovery list: restore with `brew bundle install --file=Brewfile.uv`.
+# uv owns the receipts under ~/Library/Application Support/uv/tools/ and `uv tool list --outdated`.
+# Local-wheel `with:` requirements are kept in the PEP 508 form uv accepts (Homebrew/brew#25028).
+uv "agent-reach", with: ["feedparser-sgmllib @ file:///Users/yheng/projects/personal-agent-skills/build/artifacts/agent-reach161/feedparser_sgmllib-2.1.0-py3-none-any.whl", "feedparser @ file:///Users/yheng/projects/personal-agent-skills/build/artifacts/agent-reach161/feedparser-6.0.14-py3-none-any.whl"]
+uv "arize-phoenix"
+uv "bilibili-cli"
+uv "browser-use"
+uv "cisco-ai-skill-scanner"
+uv "cli-anything-blender"
+uv "cli-anything-hub"
+uv "code-review-graph"
+uv "diff-cover"
+uv "files-to-prompt"
+uv "glmocr[layout]"
+uv "graphifyy[mcp,sql]"
+uv "hindsight-embed", with: ["hindsight-api==1.3.2"]
+uv "inspect-ai", with: ["brotli==1.2.1", "gepa==0.1.4", "openai==3.58.0"]
+uv "laya-apple[serve]"
+uv "markitdown[docx,outlook,pdf,pptx,xls,xlsx]"
+uv "mlx-audio"
+uv "mlx-vlm"
+uv "openevolve"
+uv "playwright"
+uv "rdt-cli"
+uv "repowise[litellm]"
+uv "semantica[explorer,graph-embeddings]"
+uv "semble[mcp]"
+uv "serena-agent"
+uv "sqlmesh[duckdb,lsp,web]"
+uv "symphron"
+uv "twitter-cli"

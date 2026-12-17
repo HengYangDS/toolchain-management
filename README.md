@@ -1,11 +1,17 @@
 # toolchain-management
 
-主机工具链管理的承载仓库：期望态清单、生成与对账工具、调研、裁决、规划与一页 HTML。
+主机工具链管理仓库：期望态清单、生成与对账工具、清点、runbook、记录、调研与规划。它不改主机软件。
 
-- `docs/research-2026-12-17.md` — 调研全文
-- `docs/decision-2026-12-17.md` — 主席裁决与第一步落地记录
-- `docs/plan-2026-12-17.md` — 后续规划（理想终态、阶段与验收）
-- `docs/committee/2026-12-17/` — 六位委员与红队的独立评审原稿（存档，不格式化）
+- `tools.toml` — 9 个渠道期望态的唯一事实源：taps、formulae、casks、mas、go、npm、uv、pnpm、mise
+- `Brewfile`、`Brewfile.uv` — 由 `tools.toml` 生成（`python3.14 -I libexec/tools-manifest.py generate`）
+- `libexec/tools-manifest.py` — 生成与只读对账（`reconcile`）；测试 `libexec/test_tools_manifest.py`
+- `libexec/supply-census.py` — 四渠道可升级项只读清点与 24 小时年龄闸；测试 `libexec/test_supply_census.py`
+- `inventory.md` — 主机软件清点：清单放不下的 MCP 服务器与实测记录
+- `upgrade-runbook.md` — 升级流程、钉住项与踩过的坑
+- `supply-chain.md` — 主机供应链按日记录
+- `docs/` — 12-17 的调研、裁决、规划与委员会原稿（`docs/committee/` 不格式化）
 - `explainer/nix-toolchain.html` — 一页 HTML（源稿 `explainer/nix-toolchain.md`）
 
-状态：owner 16:00:28 采纳「一份清单 → 各渠道声明 → 只读对账」第一步（D-188），Nix 采用决定暂缓。第一步已由 notes 会话在 `~/projects/agentic-workstation-notes` 落地并推送（`41aa97a`、`116d570`、`628bec4`、`d47ebf8`；`reconcile` 9 个渠道一致）。owner 21:14:52 定下方向：把工具链管理相关内容集中到本仓库；迁移步骤见 `docs/plan-2026-12-17.md` 阶段 2，尚未开始。迁移完成前，清单、脚本与清点仍住在 notes 仓库，由 notes 会话维护；本仓库不改主机。
+检查：`just check`（prettier、单元测试、`generate --check`）；`just fix` 格式化 Markdown。
+
+状态：2026-12-17 从 notes 仓库迁入（来源 commit `586d304`），notes 只留一行指向这里；宿主 `~/.local/libexec/agent/supply-census.py` 指向本仓库。Nix 采用决定暂缓（owner 12-17 16:00:28）。下一步见 `docs/plan-2026-12-17.md` 阶段 3。

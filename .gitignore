@@ -1,0 +1,11 @@
+# macOS Finder metadata.
+.DS_Store
+
+# Project state that serena writes when an agent opens this folder.
+/.serena/
+
+# Bytecode from the scripts and their tests.
+__pycache__/
+
+# Local evidence and generated output.
+/build/

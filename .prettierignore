@@ -1,0 +1,10 @@
+# Prior committee originals, archived byte for byte; never a formatting input.
+/docs/committee/
+
+# Rendered explainer pages; derived from the Markdown beside them.
+/explainer/*.html
+
+# Local evidence and tool caches, kept out of the tracked tree.
+/build/
+**/.pytest_cache/
+**/.ruff_cache/

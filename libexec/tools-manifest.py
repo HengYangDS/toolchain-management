@@ -6,11 +6,12 @@ Homebrew taps, formulae and casks, Mac App Store apps, Go tools, npm globals,
 uv tools, pnpm globals and mise global tools.
 
   generate          write Brewfile and Brewfile.uv from tools.toml
-  generate --check  compare only; exit 1 when a generated file differs
+  generate --check  compare only; exit 1 when a generated file differs or is missing
   reconcile         read the live host and report declared but not installed,
                     installed but not declared, and declared entries that differ
-                    (uv extras and with: requirements, mise versions and requests);
-                    it changes nothing. The report is in Chinese; --json prints JSON.
+                    (uv main requirement, extras and with: requirements; mise
+                    versions and requests); it changes nothing. The report is in
+                    Chinese; --json prints JSON.
 
 Exit codes: generate 0 written, or 0/1 with --check; reconcile 0 every channel
 agrees, 1 a difference or a channel read failure; 2 usage or manifest error.
@@ -22,8 +23,10 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 from datetime import UTC, datetime
+from pathlib import Path
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST_PATH = os.path.join(REPO, "tools.toml")
@@ -35,6 +38,34 @@ LABELS = {"tap": "Homebrew taps", "formula": "Homebrew formulae", "cask": "Homeb
           "mas": "Mac App Store apps", "go": "Go tools", "npm": "npm globals", "uv": "uv tools",
           "pnpm": "pnpm globals", "mise": "mise global tools"}
 
+FILE_URL = re.compile(r"file://(?!/)([^\s]*)")
+SPEC = re.compile(r"^==[0-9][0-9A-Za-z.+!_-]*$")
+UV_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
+REQUIREMENT = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\[([^\]]*)\])?")
+
+
+def normalize_name(name):
+    """PEP 503 name: lowercase, runs of - _ . become one -."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def expand_path(ref, repo=None):
+    """Resolve a repo-relative or ~/ path against the given checkout or this one."""
+    if ref.startswith("~/"):
+        return os.path.join(os.path.expanduser("~"), ref[2:])
+    base = REPO if repo is None else repo
+    return os.path.normpath(ref if os.path.isabs(ref) else os.path.join(base, ref))
+
+
+def file_url(path):
+    """An absolute filesystem path as a percent-encoded file:// URL."""
+    return Path(path).as_uri()
+
+
+def expand_file_urls(text, repo=None):
+    """Expand repo-relative or ~/ file:// references to absolute file URLs."""
+    return FILE_URL.sub(lambda m: file_url(os.path.abspath(expand_path(m.group(1), repo))), text)
+
 FIELDS = {
     "taps": {"name": str, "url": str, "trusted": bool},
     "formulae": {"name": str, "desc": str, "note": str, "restart_service": str, "pin": bool, "link": bool,
@@ -43,7 +74,7 @@ FIELDS = {
     "mas": {"name": str, "id": int},
     "go": {"name": str},
     "npm": {"name": str, "desc": str, "note": str},
-    "uv": {"name": str, "extras": list, "with": list},
+    "uv": {"name": str, "extras": list, "with": list, "spec": str, "path": str},
     "pnpm": {"name": str},
     "mise": {"name": str, "version": str},
 }
@@ -60,11 +91,12 @@ UV_HEADER = [
     GENERATED,
     "# uv tool recovery list: restore with `brew bundle install --file=Brewfile.uv`.",
     "# uv owns the receipts under ~/Library/Application Support/uv/tools/ and `uv tool list --outdated`.",
+    "# Relative paths in tools.toml are expanded to this checkout when generated.",
     "# Local-wheel `with:` requirements are kept in the PEP 508 form uv accepts (Homebrew/brew#25028).",
 ]
 
 
-def validate(raw):
+def validate(raw, repo=None):
     """Check the parsed tools.toml and return it with every channel present, in file order."""
     if not isinstance(raw, dict):
         raise ValueError("tools.toml must be a table")
@@ -105,12 +137,32 @@ def validate(raw):
             if key == "uv":
                 if "[" in name or "]" in name:
                     raise ValueError(f"uv {name}: put extras in extras, not in the name")
+                if not UV_NAME.fullmatch(name):
+                    raise ValueError(f"uv {name}: expected a project name without a version or source")
+                if name != normalize_name(name):
+                    raise ValueError(f"uv {name}: name must be PEP 503 normalized, as {normalize_name(name)}")
+                if "spec" in entry and "path" in entry:
+                    raise ValueError(f"uv {name}: give spec or path, not both")
+                if "spec" in entry and not SPEC.match(entry["spec"]):
+                    raise ValueError(f"uv {name}: spec must be one exact version pin such as ==1.2.3")
                 for field in ("extras", "with"):
                     if field in entry and not all(isinstance(v, str) and v for v in entry[field]):
                         raise ValueError(f"uv {name}: {field} must be a list of non-empty strings")
-            if key == "casks" and "args" in entry and not all(
-                    isinstance(k, str) and isinstance(v, str) for k, v in entry["args"].items()):
-                raise ValueError(f"casks {name}: args must map strings to strings")
+                if "path" in entry and not entry["path"].strip():
+                    raise ValueError(f"uv {name}: path must not be empty")
+                refs = [("path", entry["path"])] if "path" in entry else []
+                refs += [("with", m.group(1)) for item in entry.get("with", []) for m in FILE_URL.finditer(item)]
+                for field, ref in refs:
+                    if not ref:
+                        raise ValueError(f"uv {name}: {field} has an empty file:// reference")
+                    if not (os.path.isabs(ref) or ref.startswith("~/")):
+                        if not os.path.exists(expand_path(ref, repo)):
+                            raise ValueError(f"uv {name}: {field} refers to missing file {ref}")
+            if key == "casks" and "args" in entry:
+                if not all(isinstance(k, str) and isinstance(v, str) for k, v in entry["args"].items()):
+                    raise ValueError(f"casks {name}: args must map strings to strings")
+                if not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k) for k in entry["args"]):
+                    raise ValueError(f"casks {name}: args keys must be Ruby identifiers")
             if name in seen:
                 raise ValueError(f"duplicate name {name!r} in {key}")
             seen.add(name)
@@ -120,7 +172,8 @@ def validate(raw):
 
 
 def quote(text):
-    return json.dumps(text, ensure_ascii=False)
+    # Brewfile is Ruby: # starts interpolation inside double quotes, so escape it.
+    return json.dumps(text, ensure_ascii=False).replace("#", "\\#")
 
 
 def comments(entry):
@@ -170,11 +223,15 @@ def render_npm(entry):
     return comments(entry) + ["npm " + quote(entry["name"])]
 
 
-def render_uv(entry):
+def render_uv(entry, repo=None):
     name = entry["name"] + ("[" + ",".join(entry["extras"]) + "]" if entry.get("extras") else "")
-    line = "uv " + quote(name)
+    if entry.get("path"):
+        requirement = name + " @ " + file_url(os.path.abspath(expand_path(entry["path"], repo)))
+    else:
+        requirement = name + entry.get("spec", "")
+    line = "uv " + quote(requirement)
     if entry.get("with"):
-        line += ", with: [" + ", ".join(quote(w) for w in entry["with"]) + "]"
+        line += ", with: [" + ", ".join(quote(expand_file_urls(w, repo)) for w in entry["with"]) + "]"
     return line
 
 
@@ -193,8 +250,8 @@ def render_brewfile(manifest):
     return "\n".join(lines) + "\n"
 
 
-def render_brewfile_uv(manifest):
-    return "\n".join(UV_HEADER + [render_uv(e) for e in manifest.get("uv", [])]) + "\n"
+def render_brewfile_uv(manifest, repo=None):
+    return "\n".join(UV_HEADER + [render_uv(e, repo) for e in manifest.get("uv", [])]) + "\n"
 
 
 def load_manifest(path=None):
@@ -205,26 +262,37 @@ def load_manifest(path=None):
 def generated_files(manifest, repo=None):
     repo = REPO if repo is None else repo
     return {os.path.join(repo, "Brewfile"): render_brewfile(manifest),
-            os.path.join(repo, "Brewfile.uv"): render_brewfile_uv(manifest)}
+            os.path.join(repo, "Brewfile.uv"): render_brewfile_uv(manifest, repo)}
 
 
 def check_generated(manifest, repo=None):
-    stale = []
+    """Return each generated file that is stale, mapped to 'missing' or 'differs'."""
+    stale = {}
     for path, text in generated_files(manifest, repo).items():
         try:
             with open(path, encoding="utf-8") as handle:
                 current = handle.read()
-        except OSError:
-            current = None
+        except FileNotFoundError:
+            stale[path] = "missing"
+            continue
         if current != text:
-            stale.append(path)
+            stale[path] = "differs"
     return stale
 
 
 def write_generated(manifest, repo=None):
     for path, text in generated_files(manifest, repo).items():
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(text)
+        mode = os.stat(path).st_mode & 0o777 if os.path.exists(path) else 0o644
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(text)
+            os.chmod(tmp, mode)
+            os.replace(tmp, path)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
 
 
 TIMEOUT = 120
@@ -264,20 +332,20 @@ def check_taps(entries, run=run):
 
 
 def check_formulae(entries, run=run):
-    code, out, err = run(["brew", "list", "--formula"], TIMEOUT, BREW_ENV)
+    code, out, err = run(["brew", "info", "--json=v2", "--installed"], TIMEOUT, BREW_ENV)
     if code:
-        raise RuntimeError(err.strip() or f"brew list --formula exited {code}")
-    all_installed = {short(line.strip()) for line in out.splitlines() if line.strip()}
-    code, out, err = run(["brew", "leaves"], TIMEOUT, BREW_ENV)
-    if code:
-        raise RuntimeError(err.strip() or f"brew leaves exited {code}")
-    leaves = {short(line.strip()) for line in out.splitlines() if line.strip()}
+        raise RuntimeError(err.strip() or f"brew info --installed exited {code}")
+    installed, requested = set(), set()
+    for record in json.loads(out or "{}").get("formulae", []):
+        name = short(record.get("full_name") or record["name"])
+        installed.add(name)
+        if any(item.get("installed_on_request") for item in record.get("installed", [])):
+            requested.add(name)
     declared = [short(e["name"]) for e in entries]
     declared_set = set(declared)
-    # Installed-but-undeclared is judged among leaves, as `brew bundle cleanup` does:
-    # dependencies of declared formulae are installed with them and are not declared.
-    return {"declared": len(declared), "installed": len(all_installed), "leaves": len(leaves),
-            "missing": sorted(declared_set - all_installed), "undeclared": sorted(leaves - declared_set),
+    # installed_on_request is what `brew bundle dump` writes, including non-leaves such as rust.
+    return {"declared": len(declared), "installed": len(installed), "requested": len(requested),
+            "missing": sorted(declared_set - installed), "undeclared": sorted(requested - declared_set),
             "mismatch": [], "error": None}
 
 
@@ -314,8 +382,8 @@ def check_go(entries, run=run):
         raise RuntimeError(err.strip() or f"go env exited {code}")
     lines = out.splitlines()
     gobin = lines[0].strip() if lines else ""
-    gopath = lines[1].strip() if len(lines) > 1 else ""
-    folder = gobin or os.path.join(gopath, "bin")
+    gopath = lines[1].strip().split(os.pathsep)[0] if len(lines) > 1 else ""
+    folder = gobin or (os.path.join(gopath, "bin") if gopath else "")
     installed = sorted(os.listdir(folder)) if folder and os.path.isdir(folder) else []
     return compare([short(e["name"]) for e in entries], installed)
 
@@ -325,11 +393,19 @@ def check_npm(entries, run=run):
     if code:
         raise RuntimeError(err.strip() or "mise which npm failed")
     code, out, err = run([path.strip(), "ls", "-g", "--depth=0", "--json"], TIMEOUT)
-    if code:
+    try:
+        data = json.loads(out or "{}")
+    except json.JSONDecodeError:
+        data = None
+    # npm ls exits 1 for extraneous or missing packages and still prints the full list.
+    if code and not (isinstance(data, dict) and "dependencies" in data):
         raise RuntimeError(err.strip() or f"npm ls exited {code}")
-    deps = json.loads(out or "{}").get("dependencies", {})
+    if not isinstance(data, dict):
+        raise RuntimeError("npm ls returned no JSON object")
+    deps = data.get("dependencies", {})
     # npm itself ships with Homebrew node (D-92); it is not a global package to declare.
-    installed = sorted(name for name in deps if name != "npm")
+    installed = sorted(name for name, entry in deps.items()
+                       if name != "npm" and not (isinstance(entry, dict) and entry.get("missing")))
     return compare([e["name"] for e in entries], installed)
 
 
@@ -347,16 +423,26 @@ def parse_uv_tools(text):
     return tools
 
 
+def normalize_requirement(text):
+    match = REQUIREMENT.match(text)
+    if not match:
+        return text
+    normalized = normalize_name(match.group(1))
+    if match.group(2) is not None:
+        extras = sorted(part.strip() for part in match.group(2).split(",") if part.strip())
+        normalized += "[" + ",".join(extras) + "]"
+    return normalized + text[match.end():]
+
+
 def requirement_text(requirement):
-    text = requirement["name"]
+    text = normalize_name(requirement["name"])
     if requirement.get("extras"):
-        text += "[" + ",".join(requirement["extras"]) + "]"
+        text += "[" + ",".join(sorted(requirement["extras"])) + "]"
     if requirement.get("specifier"):
         text += requirement["specifier"]
-    if requirement.get("path"):
-        text += " @ file://" + requirement["path"]
-    if requirement.get("directory"):
-        text += " @ file://" + requirement["directory"]
+    for field in ("path", "directory"):
+        if requirement.get(field):
+            text += " @ " + file_url(requirement[field])
     return text
 
 
@@ -377,30 +463,36 @@ def check_uv(entries, run=run):
     if code:
         raise RuntimeError(err.strip() or "uv tool dir failed")
     tool_dir = out.strip()
+    by_norm = {normalize_name(name): name for name in installed}
     mismatches = []
     for entry in entries:
-        if entry["name"] not in installed:
+        key = normalize_name(entry["name"])
+        if key not in by_norm:
             continue
-        requirements = read_receipt(tool_dir, entry["name"]) if tool_dir else None
+        requirements = read_receipt(tool_dir, by_norm[key]) if tool_dir else None
         if requirements is None:
             mismatches.append({"name": entry["name"], "declared": "receipt", "installed": "no uv-receipt.toml"})
             continue
-        main = next((r for r in requirements if r.get("name") == entry["name"]), None)
-        installed_extras = sorted(main.get("extras", [])) if main else []
-        declared_extras = sorted(entry.get("extras", []))
-        declared_with = sorted(entry.get("with", []))
-        installed_with = sorted(requirement_text(r) for r in requirements if r.get("name") != entry["name"])
+        main = next((r for r in requirements if normalize_name(r.get("name", "")) == key), None)
+        declared = {"name": entry["name"], "extras": entry.get("extras"), "specifier": entry.get("spec")}
+        if entry.get("path"):
+            declared["path"] = os.path.abspath(expand_path(entry["path"]))
+        declared_main = requirement_text(declared)
+        installed_main = requirement_text(main) if main else "missing"
+        declared_with = sorted(normalize_requirement(expand_file_urls(w)) for w in entry.get("with", []))
+        installed_with = sorted(requirement_text(r) for r in requirements
+                                if normalize_name(r.get("name", "")) != key)
         declared_parts, installed_parts = [], []
-        if declared_extras != installed_extras:
-            declared_parts.append("extras " + json.dumps(declared_extras, ensure_ascii=False))
-            installed_parts.append("extras " + json.dumps(installed_extras, ensure_ascii=False))
+        if declared_main != installed_main:
+            declared_parts.append("requirement " + declared_main)
+            installed_parts.append("requirement " + installed_main)
         if declared_with != installed_with:
             declared_parts.append("with " + json.dumps(declared_with, ensure_ascii=False))
             installed_parts.append("with " + json.dumps(installed_with, ensure_ascii=False))
         if declared_parts:
             mismatches.append({"name": entry["name"], "declared": "; ".join(declared_parts),
                                "installed": "; ".join(installed_parts)})
-    base = compare([e["name"] for e in entries], sorted(installed))
+    base = compare([normalize_name(e["name"]) for e in entries], sorted(by_norm))
     base["mismatch"] = mismatches
     return base
 
@@ -476,8 +568,8 @@ def report(result):
             lines.append(f"{label}：读取失败：{r['error']}")
             continue
         counts = f"声明 {r['declared']}，实装 {r['installed']}"
-        if "leaves" in r:
-            counts += f"（顶层 {r['leaves']}）"
+        if "requested" in r:
+            counts += f"（按请求安装 {r['requested']}）"
         if not (r["missing"] or r["undeclared"] or r["mismatch"]):
             agreeing += 1
             lines.append(f"{label}：一致（{counts}）")
@@ -513,9 +605,16 @@ def main(argv):
         return 2
     if args.command == "generate":
         if args.check:
-            stale = check_generated(manifest)
-            for path in stale:
-                print(f"{path} differs from tools.toml; run generate")
+            try:
+                stale = check_generated(manifest)
+            except (OSError, UnicodeDecodeError) as error:
+                print(f"cannot read a generated file: {error}", file=sys.stderr)
+                return 2
+            for path, state in stale.items():
+                if state == "missing":
+                    print(f"{path} is missing; run generate")
+                else:
+                    print(f"{path} differs from tools.toml; run generate")
             return 1 if stale else 0
         write_generated(manifest)
         print("wrote Brewfile and Brewfile.uv from tools.toml")

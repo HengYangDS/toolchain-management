@@ -93,6 +93,31 @@ class Pieces(unittest.TestCase):
             tools.validate({"formulae": [{"name": "x", "restart_service": "always"}]})
         with self.assertRaisesRegex(ValueError, "note"):
             tools.validate({"npm": [{"name": "x", "note": "two\nlines"}]})
+        with self.assertRaisesRegex(ValueError, "PEP 503"):
+            tools.validate({"uv": [{"name": "Serena_Agent"}]})
+        with self.assertRaisesRegex(ValueError, "spec or path"):
+            tools.validate({"uv": [{"name": "x", "spec": "==1.0", "path": "/w/x.whl"}]})
+        with self.assertRaisesRegex(ValueError, "version pin"):
+            tools.validate({"uv": [{"name": "x", "spec": "1.0"}]})
+        with self.assertRaisesRegex(ValueError, "version pin"):
+            tools.validate({"uv": [{"name": "x", "spec": ">=1.0<2.0"}]})
+        with self.assertRaisesRegex(ValueError, "version pin"):
+            tools.validate({"uv": [{"name": "x", "spec": ">=not-a-version"}]})
+        with self.assertRaisesRegex(ValueError, "version pin"):
+            tools.validate({"uv": [{"name": "x", "spec": "=="}]})
+        with self.assertRaisesRegex(ValueError, "project name"):
+            tools.validate({"uv": [{"name": "ruff==1"}]})
+        with self.assertRaisesRegex(ValueError, "path must not be empty"):
+            tools.validate({"uv": [{"name": "x", "path": ""}]})
+        with self.assertRaisesRegex(ValueError, "empty file://"):
+            tools.validate({"uv": [{"name": "x", "with": ["dep @ file://"]}]})
+        with self.assertRaisesRegex(ValueError, "missing file"):
+            tools.validate({"uv": [{"name": "x", "path": "vendor/missing.whl"}]})
+        with self.assertRaisesRegex(ValueError, "Ruby identifiers"):
+            tools.validate({"casks": [{"name": "x", "args": {"bad key": "v"}}]})
+        valid = tools.validate({"uv": [{"name": "x", "spec": "==1.0.0rc1"},
+                                       {"name": "y", "spec": "==2.0.0+local"}]})
+        self.assertEqual([e["spec"] for e in valid["uv"]], ["==1.0.0rc1", "==2.0.0+local"])
 
     def test_validation_fills_missing_channels(self):
         manifest = tools.validate({"taps": [{"name": "a/b"}]})
@@ -121,16 +146,49 @@ class Pieces(unittest.TestCase):
                       uv)
         self.assertIn('uv "glmocr[layout]"\n', uv)
         self.assertIn('uv "hindsight-embed", with: ["hindsight-api==1.3.2"]\n', uv)
+        with tempfile.TemporaryDirectory() as repo:
+            vendor = os.path.join(repo, "vendor")
+            os.makedirs(vendor)
+            for name in ("a.whl", "b.whl"):
+                open(os.path.join(vendor, name), "w", encoding="utf-8").close()
+            manifest = tools.validate({"uv": [
+                {"name": "agent-reach", "path": "vendor/a.whl", "with": ["dep @ file://vendor/b.whl"]},
+                {"name": "arize-phoenix", "spec": "==23.0.0"}]}, repo=repo)
+            rendered = tools.generated_files(manifest, repo=repo)[os.path.join(repo, "Brewfile.uv")]
+        self.assertIn(f'uv "agent-reach @ file://{vendor}/a.whl", with: ["dep @ file://{vendor}/b.whl"]\n', rendered)
+        self.assertIn('uv "arize-phoenix==23.0.0"\n', rendered)
+
+    def test_uv_paths_are_percent_encoded_file_urls(self):
+        with tempfile.TemporaryDirectory() as parent:
+            repo = os.path.join(parent, "checkout #1")
+            vendor = os.path.join(repo, "vendor dir")
+            os.makedirs(vendor)
+            open(os.path.join(vendor, "a.whl"), "w", encoding="utf-8").close()
+            manifest = tools.validate({"uv": [{"name": "tool", "path": "vendor dir/a.whl"}]}, repo=repo)
+            rendered = tools.generated_files(manifest, repo=repo)[os.path.join(repo, "Brewfile.uv")]
+        encoded = repo.replace(" ", "%20").replace("#", "%23") + "/vendor%20dir/a.whl"
+        self.assertIn(f'uv "tool @ file://{encoded}"\n', rendered)
+
+    def test_normalize_requirement_sorts_extras_and_normalizes_name(self):
+        self.assertEqual(tools.normalize_requirement("dep[b,a]==1.0"), "dep[a,b]==1.0")
+        self.assertEqual(tools.normalize_requirement("Foo_Bar @ file:///w/a.whl"), "foo-bar @ file:///w/a.whl")
+        self.assertEqual(tools.requirement_text({"name": "tool", "path": "/a b/c#d.whl"}),
+                         "tool @ file:///a%20b/c%23d.whl")
+
+    def test_quote_escapes_ruby_interpolation(self):
+        self.assertEqual(tools.quote("a#b"), '"a\\#b"')
+        self.assertIn('brew "a\\#b"\n', tools.render_brewfile({"formulae": [{"name": "a#b"}]}))
 
     def test_check_generated_reports_changed_and_missing_files(self):
         with tempfile.TemporaryDirectory() as repo:
             manifest = tools.validate(SMALL)
             tools.write_generated(manifest, repo=repo)
-            self.assertEqual(tools.check_generated(manifest, repo=repo), [])
+            self.assertEqual(sorted(os.listdir(repo)), ["Brewfile", "Brewfile.uv"])
+            self.assertEqual(tools.check_generated(manifest, repo=repo), {})
             changed = tools.validate({**SMALL, "formulae": SMALL["formulae"] + [{"name": "new-tool"}]})
-            self.assertEqual(tools.check_generated(changed, repo=repo), [os.path.join(repo, "Brewfile")])
+            self.assertEqual(tools.check_generated(changed, repo=repo), {os.path.join(repo, "Brewfile"): "differs"})
             os.remove(os.path.join(repo, "Brewfile.uv"))
-            self.assertEqual(tools.check_generated(manifest, repo=repo), [os.path.join(repo, "Brewfile.uv")])
+            self.assertEqual(tools.check_generated(manifest, repo=repo), {os.path.join(repo, "Brewfile.uv"): "missing"})
 
     def test_repository_files_are_generated_from_manifest(self):
         manifest = tools.load_manifest()
@@ -140,7 +198,7 @@ class Pieces(unittest.TestCase):
             uv = handle.read()
         self.assertEqual(brew, tools.render_brewfile(manifest))
         self.assertEqual(uv, tools.render_brewfile_uv(manifest))
-        self.assertEqual(tools.check_generated(manifest), [])
+        self.assertEqual(tools.check_generated(manifest), {})
 
     def test_main_generate_check_and_bad_manifest_exit_codes(self):
         with tempfile.TemporaryDirectory() as repo:
@@ -156,6 +214,18 @@ class Pieces(unittest.TestCase):
                     self.assertEqual(tools.main(["generate"]), 0)
                     self.assertEqual(tools.main(["generate", "--check"]), 0)
                 self.assertIn("Brewfile", out.getvalue())
+                os.remove(os.path.join(repo, "Brewfile.uv"))
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(tools.main(["generate", "--check"]), 1)
+                self.assertIn("missing", out.getvalue())
+                self.assertEqual(tools.main(["generate"]), 0)
+                os.remove(os.path.join(repo, "Brewfile.uv"))
+                os.mkdir(os.path.join(repo, "Brewfile.uv"))
+                with contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(tools.main(["generate", "--check"]), 2)
+                self.assertIn("cannot read a generated file", err.getvalue())
+                os.rmdir(os.path.join(repo, "Brewfile.uv"))
                 with open(manifest_path, "w", encoding="utf-8") as handle:
                     handle.write("unknown = []\n")
                 with contextlib.redirect_stderr(io.StringIO()) as err:
@@ -176,14 +246,21 @@ class Reconcile(unittest.TestCase):
         self.assertEqual(r["undeclared"], ["c/d"])
         self.assertEqual((r["declared"], r["installed"]), (2, 2))
 
-    def test_formulae_use_installed_for_missing_and_leaves_for_undeclared(self):
-        replies = {("brew", "list", "--formula"): (0, "act\ndeno\nmemo\nopenjdk@25\n", ""),
-                   ("brew", "leaves"): (0, "act\nantoniorodr/memo/memo\nopenjdk@25\n", "")}
+    def test_formulae_use_installed_on_request_including_non_leaves(self):
+        records = [
+            ("act", "act", True), ("deno", "deno", True),
+            ("memo", "antoniorodr/memo/memo", True), ("rust", "rust", True),
+            ("openjdk@25", "openjdk@25", True), ("openssl@3", "openssl@3", False),
+        ]
+        info = {"formulae": [{"name": name, "full_name": full_name,
+                              "installed": [{"installed_on_request": on_request}]}
+                             for name, full_name, on_request in records]}
         entries = [{"name": "act"}, {"name": "deno"}, {"name": "antoniorodr/memo/memo"}]
-        r = tools.check_formulae(entries, run=runner(replies))
+        run = runner({("brew", "info", "--json=v2", "--installed"): (0, json.dumps(info), "")})
+        r = tools.check_formulae(entries, run=run)
         self.assertEqual(r["missing"], [])
-        self.assertEqual(r["undeclared"], ["openjdk@25"])
-        self.assertEqual((r["declared"], r["installed"], r["leaves"]), (3, 4, 3))
+        self.assertEqual(r["undeclared"], ["openjdk@25", "rust"])
+        self.assertEqual((r["declared"], r["installed"], r["requested"]), (3, 6, 5))
 
     def test_casks_compare_short_names(self):
         r = tools.check_casks([{"name": "hengyangds/tap/aigw"}],
@@ -208,6 +285,15 @@ class Reconcile(unittest.TestCase):
         self.assertEqual(r["missing"], ["missing"])
         self.assertEqual(r["undeclared"], ["other"])
 
+    def test_go_uses_first_gopath_when_gobin_is_empty(self):
+        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+            os.makedirs(os.path.join(first, "bin"))
+            open(os.path.join(first, "bin", "tool"), "w", encoding="utf-8").close()
+            r = tools.check_go([{"name": "example.com/tool"}], run=runner(
+                {("go", "env"): (0, "\n" + first + os.pathsep + second + "\n", "")}))
+        self.assertEqual(r["missing"], [])
+        self.assertEqual(r["undeclared"], [])
+
     def test_npm_leaves_out_npm_itself(self):
         deps = {"dependencies": {"mcporter": {"version": "0.18.0"}, "npm": {"version": "11.21.3"},
                                  "extra": {"version": "1.0"}}}
@@ -217,7 +303,28 @@ class Reconcile(unittest.TestCase):
         self.assertEqual(r["undeclared"], ["extra"])
         self.assertEqual(r["installed"], 2)
 
-    def test_uv_compares_extras_and_with_against_receipts(self):
+    def test_npm_accepts_exit_one_with_a_package_list(self):
+        deps = {"dependencies": {"mcporter": {"version": "0.18.0"}}}
+        run = runner({("mise", "which"): (0, "/x/npm\n", ""),
+                      ("/x/npm", "ls"): (1, json.dumps(deps), "npm error extraneous")})
+        r = tools.check_npm([{"name": "mcporter"}], run=run)
+        self.assertEqual(r["missing"], [])
+
+    def test_npm_fails_when_exit_one_has_no_package_list(self):
+        run = runner({("mise", "which"): (0, "/x/npm\n", ""), ("/x/npm", "ls"): (1, "", "npm error network")})
+        with self.assertRaisesRegex(RuntimeError, "network"):
+            tools.check_npm([{"name": "mcporter"}], run=run)
+
+    def test_npm_ignores_missing_placeholders(self):
+        deps = {"dependencies": {"mcporter": {"version": "0.18.0"}, "gone": {"missing": True}}}
+        run = runner({("mise", "which"): (0, "/x/npm\n", ""),
+                      ("/x/npm", "ls"): (1, json.dumps(deps), "")})
+        r = tools.check_npm([{"name": "mcporter"}, {"name": "gone"}], run=run)
+        self.assertEqual(r["missing"], ["gone"])
+        self.assertEqual(r["undeclared"], [])
+        self.assertEqual(r["installed"], 1)
+
+    def test_uv_compares_main_requirement_extras_and_with_against_receipts(self):
         with tempfile.TemporaryDirectory() as tool_dir:
             receipt(tool_dir, "agent-reach", [{"name": "agent-reach", "path": "/w/a.whl"},
                                               {"name": "feedparser", "path": "/w/b.whl"},
@@ -225,22 +332,33 @@ class Reconcile(unittest.TestCase):
             receipt(tool_dir, "glmocr", [{"name": "glmocr", "extras": ["layout"]}])
             receipt(tool_dir, "hindsight-embed", [{"name": "hindsight-embed", "specifier": "==1.3.2"},
                                                   {"name": "hindsight-api", "specifier": "==1.3.2"}])
+            receipt(tool_dir, "arize-phoenix", [{"name": "arize-phoenix", "specifier": "==23.0.0"}])
             receipt(tool_dir, "drift", [{"name": "drift", "extras": ["mcp"]}, {"name": "dep", "specifier": "==1.0"}])
-            listing = ("agent-reach v1.6.1\n- agent-reach\nglmocr v0.1.5\n- glmocr\n"
-                       "hindsight-embed v1.3.2 [required: ==1.3.2]\n- hindsight-embed\ndrift v2.0.0\n- drift\n"
-                       "extra-tool v1.0\n- extra-tool\n")
+            receipt(tool_dir, "wheel-tool", [{"name": "wheel-tool", "path": "/old/a.whl"}])
+            receipt(tool_dir, "foo_bar", [{"name": "foo_bar"}])
+            listing = ("agent-reach v1.6.1 [required: file:///w/a.whl]\n- agent-reach\nglmocr v0.1.5\n- glmocr\n"
+                       "hindsight-embed v1.3.2 [required: ==1.3.2]\n- hindsight-embed\n"
+                       "arize-phoenix v23.0.0 [required: ==23.0.0]\n- arize-phoenix\n"
+                       "drift v2.0.0\n- drift\nwheel-tool v1.0 [required: file:///old/a.whl]\n- wheel-tool\n"
+                       "foo_bar v1.0\n- foo_bar\nextra-tool v1.0\n- extra-tool\n")
             run = runner({("uv", "tool", "list"): (0, listing, ""), ("uv", "tool", "dir"): (0, tool_dir + "\n", "")})
-            entries = [{"name": "agent-reach", "with": ["feedparser-sgmllib @ file:///w/c.whl",
-                                                         "feedparser @ file:///w/b.whl"]},
+            entries = [{"name": "agent-reach", "path": "/w/a.whl",
+                        "with": ["feedparser-sgmllib @ file:///w/c.whl", "feedparser @ file:///w/b.whl"]},
                        {"name": "glmocr", "extras": ["layout"]},
-                       {"name": "hindsight-embed", "with": ["hindsight-api==1.3.2"]},
-                       {"name": "drift", "extras": ["serve"], "with": ["dep==2.0"]},
+                       {"name": "hindsight-embed", "spec": "==1.3.2", "with": ["hindsight-api==1.3.2"]},
+                       {"name": "arize-phoenix", "spec": "==23.0.0"},
+                       {"name": "drift", "extras": ["serve"], "spec": "==2.0", "with": ["dep==2.0"]},
+                       {"name": "wheel-tool", "path": "/new/a.whl"},
+                       {"name": "foo-bar"},
                        {"name": "absent"}]
             r = tools.check_uv(entries, run=run)
         self.assertEqual(r["missing"], ["absent"])
         self.assertEqual(r["undeclared"], ["extra-tool"])
-        self.assertEqual(r["mismatch"], [{"name": "drift", "declared": 'extras ["serve"]; with ["dep==2.0"]',
-                                          "installed": 'extras ["mcp"]; with ["dep==1.0"]'}])
+        self.assertEqual(r["mismatch"], [
+            {"name": "drift", "declared": 'requirement drift[serve]==2.0; with ["dep==2.0"]',
+             "installed": 'requirement drift[mcp]; with ["dep==1.0"]'},
+            {"name": "wheel-tool", "declared": "requirement wheel-tool @ file:///new/a.whl",
+             "installed": "requirement wheel-tool @ file:///old/a.whl"}])
 
     def test_pnpm_reads_dependencies(self):
         data = [{"path": "/x", "dependencies": {"paperclipai": {"version": "2026.1214.0"},
@@ -281,8 +399,11 @@ class Reconcile(unittest.TestCase):
         result = {"generated_at": "2026-12-17T08:30:00+00:00", "manifest": "tools.toml", "channels": {
             "cask": {"declared": 80, "installed": 92, "missing": ["gone"], "undeclared": ["open-design", "open-worker"],
                      "mismatch": [], "error": None},
+            "formula": {"declared": 3, "installed": 6, "requested": 5, "missing": [], "undeclared": [],
+                        "mismatch": [], "error": None},
             "uv": {"declared": 28, "installed": 28, "missing": [], "undeclared": [],
-                   "mismatch": [{"name": "glmocr", "declared": 'extras ["serve"]', "installed": 'extras ["layout"]'}],
+                   "mismatch": [{"name": "glmocr", "declared": 'requirement glmocr[serve]',
+                                 "installed": 'requirement glmocr[layout]'}],
                    "error": None},
             "tap": {"declared": 11, "installed": 11, "missing": [], "undeclared": [], "mismatch": [], "error": None},
         }}
@@ -290,7 +411,8 @@ class Reconcile(unittest.TestCase):
         self.assertIn("Homebrew casks：声明 80，实装 92", text)
         self.assertIn("  - 声明了没装：gone", text)
         self.assertIn("  - 装了没声明：open-design、open-worker", text)
-        self.assertIn('  - 声明与实装不同：glmocr（声明 extras ["serve"]，实装 extras ["layout"]）', text)
+        self.assertIn("  - 声明与实装不同：glmocr（声明 requirement glmocr[serve]，实装 requirement glmocr[layout]）", text)
+        self.assertIn("Homebrew formulae：一致（声明 3，实装 6（按请求安装 5））", text)
         self.assertIn("Homebrew taps：一致（声明 11，实装 11）", text)
         self.assertTrue(tools.has_differences(result))
         self.assertFalse(tools.has_differences({"generated_at": "x", "manifest": "tools.toml", "channels": {

@@ -2,7 +2,7 @@
 
 This is the declared software on this host, so that new or unexplained software can be spotted.
 [tools.toml](tools.toml) is the single source of truth for the declarations of every channel: Homebrew taps, formulae and casks, Mac App Store apps, Go tools, npm globals, uv tools, pnpm globals and mise global tools.
-[Brewfile](Brewfile) and [Brewfile.uv](Brewfile.uv) are generated from it by `python3.14 -I libexec/tools-manifest.py generate`, and `python3.14 -I libexec/tools-manifest.py reconcile` compares it with the live host, read-only: declared but not installed, installed but not declared, and declared entries that differ (uv extras and `with:` requirements; mise versions and requested versions).
+[Brewfile](Brewfile) and [Brewfile.uv](Brewfile.uv) are generated from it by `python3.14 -I libexec/tools-manifest.py generate`, and `python3.14 -I libexec/tools-manifest.py reconcile` compares it with the live host, read-only: declared but not installed, installed but not declared, and declared entries that differ (uv main requirement, extras, `with:` requirements and source path; mise versions and requested versions; formulae installed on request).
 This file keeps what the manifest cannot hold: the MCP servers each agent product starts, and the measured notes below.
 Nothing here installs, upgrades or removes software; each channel keeps its own owner.
 
@@ -17,7 +17,7 @@ Every channel's declarations live in [tools.toml](tools.toml); [Brewfile](Brewfi
 | Channel                  | Declared in                             | Read live with                                                   |
 | ------------------------ | --------------------------------------- | ---------------------------------------------------------------- |
 | Homebrew taps            | tools.toml (generated into Brewfile)    | `brew tap`                                                       |
-| Homebrew formulae        | tools.toml (generated into Brewfile)    | `brew list --formula`, `brew leaves`                             |
+| Homebrew formulae        | tools.toml (generated into Brewfile)    | `brew info --json=v2 --installed` (`installed_on_request`)       |
 | Homebrew casks           | tools.toml (generated into Brewfile)    | `brew list --cask`                                               |
 | Mac App Store apps       | tools.toml (generated into Brewfile)    | `mas list`                                                       |
 | Go tools                 | tools.toml (generated into Brewfile)    | `go env GOBIN GOPATH`, then the bin directory                    |
@@ -29,51 +29,48 @@ Every channel's declarations live in [tools.toml](tools.toml); [Brewfile](Brewfi
 
 On 2026-12-17 `brew bundle check --file=Brewfile --no-upgrade` reports `The Brewfile's dependencies are satisfied.`, and `brew bundle cleanup --file=Brewfile` lists no undeclared software, only Homebrew cache files it would remove.
 At 16:39 the same day `reconcile` reported software installed after 15:46 that `tools.toml` did not declare: the casks `open-design`, `open-island`, `open-science`, `open-video-downloader`, `open-webui`, `openchamber`, `opencode-desktop`, `opencodex`, `opendisk`, `openframeworks`, `openhuman` and `openworker`, and the leaves `languagetool-rust`, `openapi`, `openapi-diff`, `openapi-generator`, `openapi-tui`, `openjdk@25`, `rust-analyzer`, `rust-parallel`, `rust-script` and `rust-wasm`. On the owner's decision at 17:09 those 22 items were added to `tools.toml`, and `reconcile` then reports all nine channels consistent. `brew bundle dump` also printed `brew "rust"` (installed on request, 1.100.1, a dependency of `rust-script` and `rust-wasm`), which `reconcile` did not report because it is not a leaf; later the same day the owner said 「写进」 and it was added to `tools.toml` as well. Also on 2026-12-17 the 工具供应链 session installed `whisper.cpp` 1.9.6 on the HyperFrames session's request (for its whisper-cpp transcription engine), and it was added to `tools.toml` in dump order.
-A fresh `brew bundle dump --file=- --no-uv` differs from the Brewfile only in the generated header comment and the position of `hermes-desktop`; the uv lines live in [Brewfile.uv](Brewfile.uv).
+A fresh `brew bundle dump --file=- --no-uv` differs from the Brewfile only in the generated comments (header, descriptions, the uv note) and the position of `hermes-desktop`; the uv lines live in [Brewfile.uv](Brewfile.uv).
 
 ## Homebrew
 
 [Brewfile](Brewfile) is generated from [tools.toml](tools.toml) by `libexec/tools-manifest.py generate`.
-Its order, descriptions and tap trust follow `brew bundle dump` under Homebrew 7.0.21.
+Its order, descriptions and tap trust follow `brew bundle dump` under the installed Homebrew (`brew --version`).
 Tap trust is recorded per entry in tools.toml: `trusted = true` on a tap trusts the whole tap, and `trusted = true` on a formula or cask trusts that entry alone.
 The Brewfile records names, not versions; `brew list --versions` gives the installed versions.
 
 ## uv tools
 
-uv 0.13.16 (Homebrew).
-[tools.toml](tools.toml) declares the uv tools with their extras and `with:` requirements; [Brewfile.uv](Brewfile.uv) is generated from it.
+uv (Homebrew; `uv --version` gives the installed version).
+[tools.toml](tools.toml) declares the uv tools with `spec` (the pin, rendered as `name[extras]==version`), `path` (a wheel or directory to install from) and `with:` requirements; [Brewfile.uv](Brewfile.uv) is generated from it.
 `uv tool list --show-version-specifiers` gives each installed version and the requirement uv recorded in its receipt; `uv tool list --outdated` gives upgrade candidates (see `libexec/supply-census.py`).
-
-Seven tools have no version requirement, so a reinstall takes the latest release: `bilibili-cli`, `files-to-prompt`, `glmocr`, `graphifyy`, `rdt-cli`, `repowise` and `sqlmesh`.
-Five of their receipts carry a 24-hour window (`exclude-newer-span = "PT24H"`), which `uv tool upgrade` re-applies: `bilibili-cli`, `files-to-prompt`, `rdt-cli`, `repowise` and `sqlmesh`; `glmocr` and `graphifyy` carry neither a span nor a fixed `exclude-newer`.
-`arize-phoenix`, `cli-anything-blender` and `semble` carry a fixed `exclude-newer` timestamp in their receipts.
-`markitdown`, `diff-cover` and `twitter-cli` are pinned in their receipts like the rest.
+An entry without `spec` or `path` has no version requirement, so a reinstall takes the latest release; `tools.toml` is the list.
+Each receipt also records uv's options (such as `exclude-newer-span` or a fixed `exclude-newer`); read them from the tool's `uv-receipt.toml` under `uv tool dir`.
 
 `agent-reach` is installed from local files, not from an index.
-Its own wheel is `~/projects/personal-agent-skills/build/artifacts/agent-reach161/agent_reach-1.6.1-py3-none-any.whl`.
-Its two extra wheels, `feedparser` 6.0.14 and `feedparser-sgmllib` 2.1.0, sit beside it in `~/projects/personal-agent-skills/build/artifacts/agent-reach161/`.
-A reinstall needs those files; they sit in a `build/` folder, so a clean-up or a rebuild of that checkout would break it.
-[Brewfile.uv](Brewfile.uv) writes both as `with:` requirements in the PEP 508 form uv accepts (`feedparser-sgmllib @ file:///…` and `feedparser @ file:///…`).
+Its three wheels live in this repository under `vendor/agent-reach161/`: `agent_reach-1.6.1-py3-none-any.whl`, `feedparser-6.0.14-py3-none-any.whl` and `feedparser_sgmllib-2.1.0-py3-none-any.whl`.
+[tools.toml](tools.toml) gives the main wheel as `path` and the two extra wheels as `with:` requirements, all relative to the repository; `generate` expands them to this checkout's absolute `file://` URLs in [Brewfile.uv](Brewfile.uv) (in the PEP 508 form uv accepts).
+`vendor/` is tracked in git and keeps the wheels independent of other checkouts' `build/` folders.
+`symphron` is installed from the `~/projects/symphron` checkout declared as `path`; a reinstall reads that directory.
 
 ## npm globals
 
-The `npm` on `PATH` is mise's npm 12.2.3.
-Its global prefix is `/opt/homebrew`, so global packages live in `/opt/homebrew/lib/node_modules`, the same tree as Homebrew's `node` (26.15.0, whose bundled npm is 11.21.3).
+The `npm` on `PATH` is mise's npm (`npm --version` gives it).
+Its global prefix is `/opt/homebrew`, so global packages live in `/opt/homebrew/lib/node_modules`, the same tree as Homebrew's `node` (`node --version`).
 
-[tools.toml](tools.toml) declares the eleven npm packages other than `npm` itself; `npm ls -g --depth=0 --json` lists those eleven plus `npm` 11.21.3, the copy bundled with Homebrew's `node`.
+[tools.toml](tools.toml) declares the npm packages other than `npm` itself; `npm ls -g --depth=0 --json` lists those plus `npm`, the copy bundled with Homebrew's `node`.
 `npm` itself is not declared (D-92), and `reconcile` leaves it out of the comparison for the same reason.
 
 ## pnpm globals
 
-pnpm 12.29.0 (Homebrew); global directory `~/Library/pnpm/global/v11`.
+pnpm (Homebrew; `pnpm --version` gives the installed version); global directory `~/Library/pnpm/global/v11`.
 [tools.toml](tools.toml) declares `paperclipai`; `pnpm ls -g --depth=0 --json` gives the installed version.
 
 Paperclip's LaunchAgent `ing.paperclip.paperclipai` was re-enabled on 2026-12-04 17:06 (D-130); it runs on port 3100 and `/api/health` answers. It was disabled and unloaded from 2026-11-18 18:02:21 to 2026-12-04 17:03.
 
 ## mise global tools
 
-mise 2026.12.9; global configuration `~/.config/mise/config.toml`.
-[tools.toml](tools.toml) declares the global tools with the versions they request (`github:HengYangDS/architecture-publisher` `latest`, `npm` `12.2.3`); `mise ls --global --json` gives the installed versions.
+mise (Homebrew; `mise --version` gives the installed version); global configuration `~/.config/mise/config.toml`.
+[tools.toml](tools.toml) declares the global tools with the versions they request; `mise ls --global --json` gives the installed versions.
 
 Other installed mise versions belong to repositories and are declared in their own `mise.toml` and lockfiles.
 
@@ -151,7 +148,7 @@ Declared in `~/.mcporter/mcporter.json`; reached through the bridges above.
 
 ### What the MCP list shows
 
-- Claude and Codex both run serena from the uv tool `serena-agent`, pinned at `==2.1.0`, the latest release.
+- Claude and Codex both run serena from the uv tool `serena-agent`, pinned to the version declared in [tools.toml](tools.toml).
   Until 11-16, Claude's serena came from the plugin `serena@claude-plugins-official`, which runs `uvx --from git+https://github.com/oraios/serena` and so took an unreleased build from the default branch (2.1.1.dev0 at commit `0cef825f` on 11-16).
   That plugin contains nothing but this server; it is now disabled, and its args (`start-mcp-server`, the default `desktop-app` context) are kept in the user-scope entry.
   Pinning the marketplace by commit would not have pinned the server, because the plugin names no tag or commit.
@@ -187,7 +184,7 @@ Declared in `~/.mcporter/mcporter.json`; reached through the bridges above.
   A test on 11-17 with a scratch `CODEX_REPLY_INBOX` and a SIGKILL injected around `os.link` showed both outcomes: killed before the link, only the complete `.partial` remained and no `.md` was delivered; killed after it, the `.md` and the `.partial` were two links to the same file.
   A reply missing from the inbox is still in the Codex thread, where the codex-thread-messaging reader finds it. A `.partial` whose process is gone can be deleted; on 11-17 the real inbox held 264 files and no `.partial`.
   This is from reading the `rust-v0.169.0` source; the local app runs 0.169.0-alpha.11.1, and no interruption was staged to watch it happen.
-- Eleven distinct remote endpoints receive agent context: cloudflare, context7, exa, fireflies, gitlab, notion, openaiDeveloperDocs, repowise, semgrep, tavily and todoist.
+- Remote endpoints that receive agent context: cloudflare, context7, exa, fireflies, gitlab, notion, openaiDeveloperDocs, repowise, semgrep, tavily and todoist.
 
 ### Restarting Codex
 

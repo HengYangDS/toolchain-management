@@ -201,8 +201,18 @@ def npm(run=run, fetch=fetch_json):
     code, out, err = run([path.strip(), "outdated", "-g", "--json"], TIMEOUTS["npm"])
     if code not in (0, 1):  # npm outdated exits 1 when anything is outdated
         raise RuntimeError(err.strip() or f"npm outdated exited {code}")
+    data = json.loads(out or "{}")
+    if not isinstance(data, dict):
+        raise RuntimeError("npm outdated returned no package map")
+    error = data.get("error")
+    # A package named "error" is an ordinary entry with current/latest fields; npm's own
+    # error object carries code/summary/detail and none of those.
+    if isinstance(error, dict) and not any(key in error for key in ("current", "latest", "wanted")):
+        raise RuntimeError(f"npm outdated failed: {error.get('summary') or error.get('detail') or error.get('code') or error}")
+    if isinstance(error, str) and len(data) == 1:
+        raise RuntimeError(f"npm outdated failed: {error}")
     items = []
-    for name, entry in sorted(json.loads(out or "{}").items()):
+    for name, entry in sorted(data.items()):
         holds = ["ships with Homebrew node (D-92)"] if name == "npm" else []
         item = candidate("npm", name, entry.get("current"), entry.get("latest"), holds=holds)
         items.append(published_or_note(item, npm_publish_time, fetch, name, entry.get("latest")))

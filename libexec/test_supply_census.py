@@ -116,6 +116,19 @@ class Readers(unittest.TestCase):
         self.assertIn("offline", items["npm"]["note"])
         self.assertEqual(items["context-mode"]["published"], "2026-12-12T21:56:29.802Z")
 
+    def test_npm_error_object_fails_the_channel(self):
+        error = {"error": {"code": "E404", "summary": "request to registry failed"}}
+        run = runner({("mise", "which"): (0, "/x/npm\n", ""), ("/x/npm",): (1, json.dumps(error), "")})
+        with self.assertRaisesRegex(RuntimeError, "request to registry failed"):
+            census.npm(run=run, fetch=lambda url: self.fail("registry not read"))
+
+    def test_npm_package_named_error_is_a_package(self):
+        outdated = {"error": {"current": "1.0.0", "latest": "1.1.0"}}
+        run = runner({("mise", "which"): (0, "/x/npm\n", ""), ("/x/npm",): (1, json.dumps(outdated), "")})
+        fetch = lambda url: {"time": {"1.1.0": "2026-12-12T21:56:29.802Z"}}
+        [item] = census.npm(run=run, fetch=fetch)
+        self.assertEqual((item["name"], item["installed"], item["latest"]), ("error", "1.0.0", "1.1.0"))
+
     def test_uv_reads_receipt_from_tool_dir(self):
         with tempfile.TemporaryDirectory() as tools:
             os.makedirs(os.path.join(tools, "repowise"))

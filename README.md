@@ -14,4 +14,4 @@
 
 检查：`just check`（prettier、单元测试、`generate --check`）；`just fix` 格式化 Markdown。
 
-状态：2026-12-17 从 notes 仓库迁入（来源 commit `586d304`），notes 只留一行指向这里；宿主 `~/.local/libexec/agent/supply-census.py` 指向本仓库。Nix 采用决定暂缓（owner 12-17 16:00:28）。下一步见 `docs/plan-2026-12-17.md` 阶段 3。
+状态：2026-12-17 从 notes 仓库迁入（来源 commit `586d304`），notes 只留一行指向这里；宿主 `~/.local/libexec/agent/supply-census.py` 指向本仓库。Nix 采用决定暂缓（owner 12-17 16:00:28）。阶段 1–3 已完成（12-18 00:2x），下一步见 `docs/plan-2026-12-17.md` 阶段 4。

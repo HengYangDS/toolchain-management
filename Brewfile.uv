@@ -1,32 +1,33 @@
 # Generated from tools.toml by libexec/tools-manifest.py; edit tools.toml and run generate.
 # uv tool recovery list: restore with `brew bundle install --file=Brewfile.uv`.
 # uv owns the receipts under ~/Library/Application Support/uv/tools/ and `uv tool list --outdated`.
+# Relative paths in tools.toml are expanded to this checkout when generated.
 # Local-wheel `with:` requirements are kept in the PEP 508 form uv accepts (Homebrew/brew#25028).
-uv "agent-reach", with: ["feedparser-sgmllib @ file:///Users/yheng/projects/personal-agent-skills/build/artifacts/agent-reach161/feedparser_sgmllib-2.1.0-py3-none-any.whl", "feedparser @ file:///Users/yheng/projects/personal-agent-skills/build/artifacts/agent-reach161/feedparser-6.0.14-py3-none-any.whl"]
-uv "arize-phoenix"
+uv "agent-reach @ file:///Users/yheng/projects/toolchain-management/vendor/agent-reach161/agent_reach-1.6.1-py3-none-any.whl", with: ["feedparser-sgmllib @ file:///Users/yheng/projects/toolchain-management/vendor/agent-reach161/feedparser_sgmllib-2.1.0-py3-none-any.whl", "feedparser @ file:///Users/yheng/projects/toolchain-management/vendor/agent-reach161/feedparser-6.0.14-py3-none-any.whl"]
+uv "arize-phoenix==23.0.0"
 uv "bilibili-cli"
-uv "browser-use"
-uv "cisco-ai-skill-scanner"
-uv "cli-anything-blender"
-uv "cli-anything-hub"
-uv "code-review-graph"
-uv "diff-cover"
+uv "browser-use==1.0.12"
+uv "cisco-ai-skill-scanner==2.3.3"
+uv "cli-anything-blender==1.0.0"
+uv "cli-anything-hub==0.4.1"
+uv "code-review-graph==2.4.0.1"
+uv "diff-cover==12.0.0"
 uv "files-to-prompt"
 uv "glmocr[layout]"
 uv "graphifyy[mcp,sql]"
-uv "hindsight-embed", with: ["hindsight-api==1.3.2"]
-uv "inspect-ai", with: ["brotli==1.2.1", "gepa==0.1.4", "openai==3.58.0"]
-uv "laya-apple[serve]"
-uv "markitdown[docx,outlook,pdf,pptx,xls,xlsx]"
-uv "mlx-audio"
-uv "mlx-vlm"
-uv "openevolve"
-uv "playwright"
+uv "hindsight-embed==1.3.2", with: ["hindsight-api==1.3.2"]
+uv "inspect-ai==0.3.297", with: ["brotli==1.2.1", "gepa==0.1.4", "openai==3.58.0"]
+uv "laya-apple[serve]==1.7.0"
+uv "markitdown[docx,outlook,pdf,pptx,xls,xlsx]==0.1.10"
+uv "mlx-audio==0.6.12"
+uv "mlx-vlm==0.8.5"
+uv "openevolve==0.4.1"
+uv "playwright==1.66.0"
 uv "rdt-cli"
 uv "repowise[litellm]"
-uv "semantica[explorer,graph-embeddings]"
-uv "semble[mcp]"
-uv "serena-agent"
+uv "semantica[explorer,graph-embeddings]==0.8.0"
+uv "semble[mcp]==0.9.1"
+uv "serena-agent==2.1.0"
 uv "sqlmesh[duckdb,lsp,web]"
-uv "symphron"
-uv "twitter-cli"
+uv "symphron @ file:///Users/yheng/projects/symphron"
+uv "twitter-cli==0.9.0"

@@ -1,9 +1,12 @@
 # Generated from tools.toml by libexec/tools-manifest.py; edit tools.toml and run generate.
-# uv tool recovery list: restore with `brew bundle install --file=Brewfile.uv`.
-# uv owns the receipts under ~/Library/Application Support/uv/tools/ and `uv tool list --outdated`.
-# Relative paths in tools.toml are expanded to this checkout when generated.
+# uv tool recovery list for a fresh host: `brew bundle install --file=Brewfile.uv` restores these tools.
+# uv owns the receipts under ~/Library/Application Support/uv/tools/; `uv tool list --outdated` lists upgrades.
+# `brew bundle check` does not recognise pinned (`==version`) or local-path lines and reports them
+# as missing; compare this host with `python3.14 -I libexec/tools-manifest.py reconcile` instead.
+# Repo-relative paths resolve from this file's directory and ~/ paths from $HOME when read.
+uv_file_url = ->(path) { "file://" + path.gsub(/[^A-Za-z0-9\-._~\/]/) { |c| c.bytes.map { |b| "%%%02X" % b }.join } }
 # Local-wheel `with:` requirements are kept in the PEP 508 form uv accepts (Homebrew/brew#25028).
-uv "agent-reach @ file:///Users/yheng/projects/toolchain-management/vendor/agent-reach161/agent_reach-1.6.1-py3-none-any.whl", with: ["feedparser-sgmllib @ file:///Users/yheng/projects/toolchain-management/vendor/agent-reach161/feedparser_sgmllib-2.1.0-py3-none-any.whl", "feedparser @ file:///Users/yheng/projects/toolchain-management/vendor/agent-reach161/feedparser-6.0.14-py3-none-any.whl"]
+uv "agent-reach @ #{uv_file_url.(File.join(__dir__, "vendor/agent-reach161/agent_reach-1.6.1-py3-none-any.whl"))}", with: ["feedparser-sgmllib @ #{uv_file_url.(File.join(__dir__, "vendor/agent-reach161/feedparser_sgmllib-2.1.0-py3-none-any.whl"))}", "feedparser @ #{uv_file_url.(File.join(__dir__, "vendor/agent-reach161/feedparser-6.0.14-py3-none-any.whl"))}"]
 uv "arize-phoenix==23.0.0"
 uv "bilibili-cli"
 uv "browser-use==1.0.12"
@@ -16,7 +19,7 @@ uv "files-to-prompt"
 uv "glmocr[layout]"
 uv "graphifyy[mcp,sql]"
 uv "hindsight-embed==1.3.2", with: ["hindsight-api==1.3.2"]
-uv "inspect-ai==0.3.297", with: ["brotli==1.2.1", "gepa==0.1.4", "openai==3.58.0"]
+uv "inspect-ai==0.3.298", with: ["brotli==1.2.1", "gepa==0.1.4", "openai==3.58.0"]
 uv "laya-apple[serve]==1.7.0"
 uv "markitdown[docx,outlook,pdf,pptx,xls,xlsx]==0.1.10"
 uv "mlx-audio==0.6.12"
@@ -29,5 +32,5 @@ uv "semantica[explorer,graph-embeddings]==0.8.0"
 uv "semble[mcp]==0.9.1"
 uv "serena-agent==2.1.0"
 uv "sqlmesh[duckdb,lsp,web]"
-uv "symphron @ file:///Users/yheng/projects/symphron"
+uv "symphron @ #{uv_file_url.(File.join(Dir.home, "projects/symphron"))}"
 uv "twitter-cli==0.9.0"

@@ -6,7 +6,8 @@ Homebrew taps, formulae and casks, Mac App Store apps, Go tools, npm globals,
 uv tools, pnpm globals and mise global tools.
 
   generate          write Brewfile and Brewfile.uv from tools.toml
-  generate --check  compare only; exit 1 when a generated file differs or is missing
+  generate --check  compare only; exit 1 when a generated file differs or is missing,
+                    2 when one cannot be read
   reconcile         read the live host and report declared but not installed,
                     installed but not declared, and declared entries that differ
                     (uv main requirement, extras and with: requirements; mise
@@ -14,7 +15,8 @@ uv tools, pnpm globals and mise global tools.
                     Chinese; --json prints JSON.
 
 Exit codes: generate 0 written, or 0/1 with --check; reconcile 0 every channel
-agrees, 1 a difference or a channel read failure; 2 usage or manifest error.
+agrees, 1 a difference or a channel read failure; 2 usage error, unreadable
+tools.toml or unreadable generated file.
 """
 
 import argparse
@@ -27,6 +29,7 @@ import tempfile
 import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import unquote
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST_PATH = os.path.join(REPO, "tools.toml")
@@ -39,6 +42,7 @@ LABELS = {"tap": "Homebrew taps", "formula": "Homebrew formulae", "cask": "Homeb
           "pnpm": "pnpm globals", "mise": "mise global tools"}
 
 FILE_URL = re.compile(r"file://(?!/)([^\s]*)")
+ABS_FILE_URL = re.compile(r"file://(/[^\s]*)")
 SPEC = re.compile(r"^==[0-9][0-9A-Za-z.+!_-]*$")
 UV_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
 REQUIREMENT = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\[([^\]]*)\])?")
@@ -87,11 +91,18 @@ UV_NOTE = [
     '# "needs upgrade" and cannot round-trip `with:` local wheels, so it reported every tool as',
     "# outdated (12-14). `brew bundle dump --uv` would write these lines again if wanted.",
 ]
+# Brewfile.uv is Ruby too: uv_file_url percent-encodes a path into a file:// URL (same bytes as
+# Path.as_uri) when brew bundle reads the file. A local variable survives the single instance_eval.
+UV_HELPER = ('uv_file_url = ->(path) { "file://" + path.gsub(/[^A-Za-z0-9\\-._~\\/]/) '
+             '{ |c| c.bytes.map { |b| "%%%02X" % b }.join } }')
 UV_HEADER = [
     GENERATED,
-    "# uv tool recovery list: restore with `brew bundle install --file=Brewfile.uv`.",
-    "# uv owns the receipts under ~/Library/Application Support/uv/tools/ and `uv tool list --outdated`.",
-    "# Relative paths in tools.toml are expanded to this checkout when generated.",
+    "# uv tool recovery list for a fresh host: `brew bundle install --file=Brewfile.uv` restores these tools.",
+    "# uv owns the receipts under ~/Library/Application Support/uv/tools/; `uv tool list --outdated` lists upgrades.",
+    "# `brew bundle check` does not recognise pinned (`==version`) or local-path lines and reports them",
+    "# as missing; compare this host with `python3.14 -I libexec/tools-manifest.py reconcile` instead.",
+    "# Repo-relative paths resolve from this file's directory and ~/ paths from $HOME when read.",
+    UV_HELPER,
     "# Local-wheel `with:` requirements are kept in the PEP 508 form uv accepts (Homebrew/brew#25028).",
 ]
 
@@ -152,12 +163,13 @@ def validate(raw, repo=None):
                     raise ValueError(f"uv {name}: path must not be empty")
                 refs = [("path", entry["path"])] if "path" in entry else []
                 refs += [("with", m.group(1)) for item in entry.get("with", []) for m in FILE_URL.finditer(item)]
+                refs += [("with", unquote(m.group(1))) for item in entry.get("with", [])
+                         for m in ABS_FILE_URL.finditer(item)]
                 for field, ref in refs:
                     if not ref:
                         raise ValueError(f"uv {name}: {field} has an empty file:// reference")
-                    if not (os.path.isabs(ref) or ref.startswith("~/")):
-                        if not os.path.exists(expand_path(ref, repo)):
-                            raise ValueError(f"uv {name}: {field} refers to missing file {ref}")
+                    if not os.path.exists(expand_path(ref, repo)):
+                        raise ValueError(f"uv {name}: {field} refers to missing file {ref}")
             if key == "casks" and "args" in entry:
                 if not all(isinstance(k, str) and isinstance(v, str) for k, v in entry["args"].items()):
                     raise ValueError(f"casks {name}: args must map strings to strings")
@@ -171,9 +183,45 @@ def validate(raw, repo=None):
     return manifest
 
 
+def ruby_literal(text):
+    """Body of a Ruby double-quoted string for a static value: escape # so it never interpolates."""
+    return json.dumps(text, ensure_ascii=False)[1:-1].replace("#", "\\#")
+
+
 def quote(text):
-    # Brewfile is Ruby: # starts interpolation inside double quotes, so escape it.
-    return json.dumps(text, ensure_ascii=False).replace("#", "\\#")
+    return '"' + ruby_literal(text) + '"'
+
+
+def ruby_string(parts):
+    """A Ruby double-quoted string from literal text and ("ref", path) file references.
+
+    A repo-relative reference becomes File.join(__dir__, ...) and a ~/ one
+    File.join(Dir.home, ...), encoded by UV_HELPER, so Brewfile.uv is the same in every
+    checkout and resolves where brew bundle reads it. Absolute paths stay literal.
+    """
+    out = ['"']
+    for part in parts:
+        if isinstance(part, str):
+            out.append(ruby_literal(part))
+            continue
+        ref = part[1]
+        if os.path.isabs(ref):
+            out.append(ruby_literal(file_url(os.path.normpath(ref))))
+        else:
+            base, rel = ("Dir.home", ref[2:]) if ref.startswith("~/") else ("__dir__", ref)
+            out.append("#{uv_file_url.(File.join(" + base + ", " + json.dumps(rel, ensure_ascii=False) + "))}")
+    return "".join(out) + '"'
+
+
+def requirement_parts(text):
+    """Split a requirement into literal text and ("ref", path) for its relative file:// references."""
+    parts, pos = [], 0
+    for match in FILE_URL.finditer(text):
+        parts.append(text[pos:match.start()])
+        parts.append(("ref", match.group(1)))
+        pos = match.end()
+    parts.append(text[pos:])
+    return parts
 
 
 def comments(entry):
@@ -223,15 +271,15 @@ def render_npm(entry):
     return comments(entry) + ["npm " + quote(entry["name"])]
 
 
-def render_uv(entry, repo=None):
+def render_uv(entry):
     name = entry["name"] + ("[" + ",".join(entry["extras"]) + "]" if entry.get("extras") else "")
     if entry.get("path"):
-        requirement = name + " @ " + file_url(os.path.abspath(expand_path(entry["path"], repo)))
+        requirement = ruby_string([name + " @ ", ("ref", entry["path"])])
     else:
-        requirement = name + entry.get("spec", "")
-    line = "uv " + quote(requirement)
+        requirement = quote(name + entry.get("spec", ""))
+    line = "uv " + requirement
     if entry.get("with"):
-        line += ", with: [" + ", ".join(quote(expand_file_urls(w, repo)) for w in entry["with"]) + "]"
+        line += ", with: [" + ", ".join(ruby_string(requirement_parts(w)) for w in entry["with"]) + "]"
     return line
 
 
@@ -250,8 +298,8 @@ def render_brewfile(manifest):
     return "\n".join(lines) + "\n"
 
 
-def render_brewfile_uv(manifest, repo=None):
-    return "\n".join(UV_HEADER + [render_uv(e, repo) for e in manifest.get("uv", [])]) + "\n"
+def render_brewfile_uv(manifest):
+    return "\n".join(UV_HEADER + [render_uv(e) for e in manifest.get("uv", [])]) + "\n"
 
 
 def load_manifest(path=None):
@@ -262,7 +310,7 @@ def load_manifest(path=None):
 def generated_files(manifest, repo=None):
     repo = REPO if repo is None else repo
     return {os.path.join(repo, "Brewfile"): render_brewfile(manifest),
-            os.path.join(repo, "Brewfile.uv"): render_brewfile_uv(manifest, repo)}
+            os.path.join(repo, "Brewfile.uv"): render_brewfile_uv(manifest)}
 
 
 def check_generated(manifest, repo=None):
@@ -431,7 +479,10 @@ def normalize_requirement(text):
     if match.group(2) is not None:
         extras = sorted(part.strip() for part in match.group(2).split(",") if part.strip())
         normalized += "[" + ",".join(extras) + "]"
-    return normalized + text[match.end():]
+    rest = text[match.end():]
+    if rest.lstrip().startswith("@"):
+        return normalized + " @ " + rest.lstrip()[1:].strip()
+    return normalized + re.sub(r"\s+", "", rest)
 
 
 def requirement_text(requirement):
@@ -592,7 +643,8 @@ def main(argv):
     parser = argparse.ArgumentParser(description="Generate Brewfile files from tools.toml and reconcile it with the live host")
     sub = parser.add_subparsers(dest="command", required=True)
     gen = sub.add_parser("generate", help="write Brewfile and Brewfile.uv from tools.toml")
-    gen.add_argument("--check", action="store_true", help="compare only; exit 1 when a file differs")
+    gen.add_argument("--check", action="store_true",
+                     help="compare only; exit 1 when a file differs or is missing, 2 when it cannot be read")
     rec = sub.add_parser("reconcile", help="compare tools.toml with the live host; read-only")
     rec.add_argument("--json", action="store_true", help="print JSON instead of the Chinese report")
     rec.add_argument("--channel", action="append", choices=CHANNELS,

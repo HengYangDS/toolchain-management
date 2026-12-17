@@ -2,7 +2,7 @@
 
 This is the declared software on this host, so that new or unexplained software can be spotted.
 [tools.toml](tools.toml) is the single source of truth for the declarations of every channel: Homebrew taps, formulae and casks, Mac App Store apps, Go tools, npm globals, uv tools, pnpm globals and mise global tools.
-[Brewfile](Brewfile) and [Brewfile.uv](Brewfile.uv) are generated from it by `python3.14 -I libexec/tools-manifest.py generate`, and `python3.14 -I libexec/tools-manifest.py reconcile` compares it with the live host, read-only: declared but not installed, installed but not declared, and declared entries that differ (uv main requirement, extras, `with:` requirements and source path; mise versions and requested versions; formulae installed on request).
+[Brewfile](Brewfile) and [Brewfile.uv](Brewfile.uv) are generated from it by `python3.14 -I libexec/tools-manifest.py generate`, and `python3.14 -I libexec/tools-manifest.py reconcile` compares it with the live host, read-only: declared but not installed, installed but not declared (for formulae, only those installed on request), and declared entries that differ (uv main requirement, extras, `with:` requirements and source path; mise versions and requested versions).
 This file keeps what the manifest cannot hold: the MCP servers each agent product starts, and the measured notes below.
 Nothing here installs, upgrades or removes software; each channel keeps its own owner.
 
@@ -48,7 +48,8 @@ Each receipt also records uv's options (such as `exclude-newer-span` or a fixed 
 
 `agent-reach` is installed from local files, not from an index.
 Its three wheels live in this repository under `vendor/agent-reach161/`: `agent_reach-1.6.1-py3-none-any.whl`, `feedparser-6.0.14-py3-none-any.whl` and `feedparser_sgmllib-2.1.0-py3-none-any.whl`.
-[tools.toml](tools.toml) gives the main wheel as `path` and the two extra wheels as `with:` requirements, all relative to the repository; `generate` expands them to this checkout's absolute `file://` URLs in [Brewfile.uv](Brewfile.uv) (in the PEP 508 form uv accepts).
+[tools.toml](tools.toml) gives the main wheel as `path` and the two extra wheels as `with:` requirements, all relative to the repository; `generate` writes them into [Brewfile.uv](Brewfile.uv) relative to that file's own directory (`__dir__`), resolved when `brew bundle` reads it, in the PEP 508 form uv accepts.
+`brew bundle check --file=Brewfile.uv` does not recognise pinned (`==version`) or local-path lines and reports them as missing; compare uv tools with `reconcile` instead.
 `vendor/` is tracked in git and keeps the wheels independent of other checkouts' `build/` folders.
 `symphron` is installed from the `~/projects/symphron` checkout declared as `path`; a reinstall reads that directory.
 

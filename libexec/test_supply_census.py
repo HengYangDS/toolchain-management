@@ -122,6 +122,12 @@ class Readers(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "request to registry failed"):
             census.npm(run=run, fetch=lambda url: self.fail("registry not read"))
 
+    def test_npm_string_error_fails_the_channel(self):
+        run = runner({("mise", "which"): (0, "/x/npm\n", ""),
+                      ("/x/npm",): (1, json.dumps({"error": "request failed"}), "")})
+        with self.assertRaisesRegex(RuntimeError, "request failed"):
+            census.npm(run=run, fetch=lambda url: self.fail("registry not read"))
+
     def test_npm_package_named_error_is_a_package(self):
         outdated = {"error": {"current": "1.0.0", "latest": "1.1.0"}}
         run = runner({("mise", "which"): (0, "/x/npm\n", ""), ("/x/npm",): (1, json.dumps(outdated), "")})

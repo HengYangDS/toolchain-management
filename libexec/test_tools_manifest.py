@@ -11,6 +11,8 @@ import importlib.util
 import io
 import json
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -41,7 +43,7 @@ SMALL = {
     "go": [{"name": "github.com/Hyaxia/blogwatcher/cmd/blogwatcher"}],
     "npm": [{"name": "@jackwener/opencli"}, {"name": "mcporter", "desc": "MCP runtime", "note": "moved from tap"}],
     "uv": [
-        {"name": "agent-reach", "with": ["feedparser-sgmllib @ file:///w/c.whl", "feedparser @ file:///w/b.whl"]},
+        {"name": "agent-reach", "with": ["feedparser-sgmllib==2.1.0", "feedparser==6.0.14"]},
         {"name": "glmocr", "extras": ["layout"]},
         {"name": "hindsight-embed", "with": ["hindsight-api==1.3.2"]},
     ],
@@ -142,8 +144,7 @@ class Pieces(unittest.TestCase):
 
     def test_uv_lines(self):
         uv = tools.render_brewfile_uv(SMALL)
-        self.assertIn('uv "agent-reach", with: ["feedparser-sgmllib @ file:///w/c.whl", "feedparser @ file:///w/b.whl"]\n',
-                      uv)
+        self.assertIn('uv "agent-reach", with: ["feedparser-sgmllib==2.1.0", "feedparser==6.0.14"]\n', uv)
         self.assertIn('uv "glmocr[layout]"\n', uv)
         self.assertIn('uv "hindsight-embed", with: ["hindsight-api==1.3.2"]\n', uv)
         with tempfile.TemporaryDirectory() as repo:
@@ -154,24 +155,91 @@ class Pieces(unittest.TestCase):
             manifest = tools.validate({"uv": [
                 {"name": "agent-reach", "path": "vendor/a.whl", "with": ["dep @ file://vendor/b.whl"]},
                 {"name": "arize-phoenix", "spec": "==23.0.0"}]}, repo=repo)
-            rendered = tools.generated_files(manifest, repo=repo)[os.path.join(repo, "Brewfile.uv")]
-        self.assertIn(f'uv "agent-reach @ file://{vendor}/a.whl", with: ["dep @ file://{vendor}/b.whl"]\n', rendered)
+            rendered = tools.render_brewfile_uv(manifest)
+        self.assertIn('uv "agent-reach @ #{uv_file_url.(File.join(__dir__, "vendor/a.whl"))}", '
+                      'with: ["dep @ #{uv_file_url.(File.join(__dir__, "vendor/b.whl"))}"]\n', rendered)
         self.assertIn('uv "arize-phoenix==23.0.0"\n', rendered)
 
-    def test_uv_paths_are_percent_encoded_file_urls(self):
+    def test_uv_output_does_not_depend_on_the_checkout_path(self):
+        for label in ("one", "checkout #2 with space"):
+            with tempfile.TemporaryDirectory() as parent:
+                repo = os.path.join(parent, label)
+                os.makedirs(os.path.join(repo, "vendor"))
+                os.makedirs(os.path.join(repo, "vendor dir"))
+                for name in ("vendor/a.whl", "vendor dir/a.whl"):
+                    open(os.path.join(repo, name), "w", encoding="utf-8").close()
+                manifest = tools.validate({"uv": [{"name": "tool", "path": "vendor dir/a.whl"}]}, repo=repo)
+                rendered = tools.render_brewfile_uv(manifest)
+            self.assertIn('uv "tool @ #{uv_file_url.(File.join(__dir__, "vendor dir/a.whl"))}"\n', rendered)
+
+    def test_uv_home_paths_resolve_from_dir_home(self):
+        with tempfile.TemporaryDirectory() as home:
+            os.makedirs(os.path.join(home, "projects", "symphron"))
+            old_home = os.environ.get("HOME")
+            os.environ["HOME"] = home
+            try:
+                manifest = tools.validate({"uv": [{"name": "symphron", "path": "~/projects/symphron"}]},
+                                          repo=os.path.join(home, "elsewhere"))
+            finally:
+                if old_home is None:
+                    os.environ.pop("HOME", None)
+                else:
+                    os.environ["HOME"] = old_home
+        rendered = tools.render_brewfile_uv(manifest)
+        self.assertIn('uv "symphron @ #{uv_file_url.(File.join(Dir.home, "projects/symphron"))}"\n', rendered)
+
+    def test_validation_checks_absolute_and_home_refs_exist(self):
+        with self.assertRaisesRegex(ValueError, "missing file /no/such/a.whl"):
+            tools.validate({"uv": [{"name": "x", "path": "/no/such/a.whl"}]})
+        with self.assertRaisesRegex(ValueError, "missing file"):
+            tools.validate({"uv": [{"name": "x", "with": ["dep @ file:///no/such/b.whl"]}]})
+        with self.assertRaisesRegex(ValueError, "missing file"):
+            tools.validate({"uv": [{"name": "x", "path": "~/no-such-toolchain-dir/a.whl"}]})
+
+    @unittest.skipUnless(shutil.which("ruby"), "ruby is not installed")
+    def test_generated_uv_file_evaluates_from_any_checkout(self):
         with tempfile.TemporaryDirectory() as parent:
             repo = os.path.join(parent, "checkout #1")
-            vendor = os.path.join(repo, "vendor dir")
-            os.makedirs(vendor)
-            open(os.path.join(vendor, "a.whl"), "w", encoding="utf-8").close()
-            manifest = tools.validate({"uv": [{"name": "tool", "path": "vendor dir/a.whl"}]}, repo=repo)
-            rendered = tools.generated_files(manifest, repo=repo)[os.path.join(repo, "Brewfile.uv")]
-        encoded = repo.replace(" ", "%20").replace("#", "%23") + "/vendor%20dir/a.whl"
-        self.assertIn(f'uv "tool @ file://{encoded}"\n', rendered)
+            home = os.path.join(parent, "home")
+            os.makedirs(os.path.join(repo, "vendor"))
+            os.makedirs(os.path.join(repo, "vendor dir"))
+            os.makedirs(os.path.join(home, "w"))
+            for path in (os.path.join(repo, "vendor", "a.whl"), os.path.join(repo, "vendor dir", "c.whl"),
+                         os.path.join(home, "w", "b.whl")):
+                open(path, "w", encoding="utf-8").close()
+            old_home = os.environ.get("HOME")
+            os.environ["HOME"] = home
+            try:
+                manifest = tools.validate({"uv": [
+                    {"name": "tool", "path": "vendor/a.whl", "with": ["dep @ file://vendor/a.whl"]},
+                    {"name": "spaced", "path": "vendor dir/c.whl"},
+                    {"name": "home-tool", "path": "~/w/b.whl"},
+                    {"name": "pinned", "spec": "==1.2.3"}]}, repo=repo)
+            finally:
+                if old_home is None:
+                    os.environ.pop("HOME", None)
+                else:
+                    os.environ["HOME"] = old_home
+            brewfile = os.path.join(repo, "Brewfile.uv")
+            with open(brewfile, "w", encoding="utf-8") as handle:
+                handle.write(tools.render_brewfile_uv(manifest))
+            script = ("require 'json'; dsl = Object.new; "
+                      "def dsl.uv(name, options = {}); (@entries ||= []) << [name, options]; end; "
+                      "dsl.instance_eval(File.read(ARGV[0]), ARGV[0]); "
+                      "puts JSON.generate(dsl.instance_variable_get(:@entries))")
+            done = subprocess.run(["ruby", "-e", script, brewfile], check=True, capture_output=True,
+                                  text=True, env={**os.environ, "HOME": home})
+            entries = json.loads(done.stdout)
+        wheel = tools.file_url(os.path.join(repo, "vendor", "a.whl"))
+        self.assertEqual(entries[0], ["tool @ " + wheel, {"with": ["dep @ " + wheel]}])
+        self.assertEqual(entries[1], ["spaced @ " + tools.file_url(os.path.join(repo, "vendor dir", "c.whl")), {}])
+        self.assertEqual(entries[2], ["home-tool @ " + tools.file_url(os.path.join(home, "w", "b.whl")), {}])
+        self.assertEqual(entries[3], ["pinned==1.2.3", {}])
 
     def test_normalize_requirement_sorts_extras_and_normalizes_name(self):
         self.assertEqual(tools.normalize_requirement("dep[b,a]==1.0"), "dep[a,b]==1.0")
         self.assertEqual(tools.normalize_requirement("Foo_Bar @ file:///w/a.whl"), "foo-bar @ file:///w/a.whl")
+        self.assertEqual(tools.normalize_requirement("dep[b, a] == 1.0"), "dep[a,b]==1.0")
         self.assertEqual(tools.requirement_text({"name": "tool", "path": "/a b/c#d.whl"}),
                          "tool @ file:///a%20b/c%23d.whl")
 
@@ -219,7 +287,8 @@ class Pieces(unittest.TestCase):
                 with contextlib.redirect_stdout(out):
                     self.assertEqual(tools.main(["generate", "--check"]), 1)
                 self.assertIn("missing", out.getvalue())
-                self.assertEqual(tools.main(["generate"]), 0)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(tools.main(["generate"]), 0)
                 os.remove(os.path.join(repo, "Brewfile.uv"))
                 os.mkdir(os.path.join(repo, "Brewfile.uv"))
                 with contextlib.redirect_stderr(io.StringIO()) as err:
@@ -359,6 +428,34 @@ class Reconcile(unittest.TestCase):
              "installed": 'requirement drift[mcp]; with ["dep==1.0"]'},
             {"name": "wheel-tool", "declared": "requirement wheel-tool @ file:///new/a.whl",
              "installed": "requirement wheel-tool @ file:///old/a.whl"}])
+
+    def test_uv_compares_a_home_directory_receipt(self):
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as tool_dir:
+            source = os.path.join(home, "projects", "symphron")
+            os.makedirs(source)
+            receipt(tool_dir, "symphron", [{"name": "symphron", "directory": source}])
+            listing = "symphron v1.0.0 [required: directory]\n- symphron\n"
+            run = runner({("uv", "tool", "list"): (0, listing, ""), ("uv", "tool", "dir"): (0, tool_dir + "\n", "")})
+            old_home = os.environ.get("HOME")
+            os.environ["HOME"] = home
+            try:
+                r = tools.check_uv([{"name": "symphron", "path": "~/projects/symphron"}], run=run)
+            finally:
+                if old_home is None:
+                    os.environ.pop("HOME", None)
+                else:
+                    os.environ["HOME"] = old_home
+        self.assertEqual(r["mismatch"], [])
+        self.assertEqual(r["missing"], [])
+
+    def test_uv_reports_a_spec_only_mismatch(self):
+        with tempfile.TemporaryDirectory() as tool_dir:
+            receipt(tool_dir, "inspect-ai", [{"name": "inspect-ai", "specifier": "==0.3.297"}])
+            listing = "inspect-ai v0.3.297 [required: ==0.3.297]\n- inspect-ai\n"
+            run = runner({("uv", "tool", "list"): (0, listing, ""), ("uv", "tool", "dir"): (0, tool_dir + "\n", "")})
+            r = tools.check_uv([{"name": "inspect-ai", "spec": "==0.3.298"}], run=run)
+        self.assertEqual(r["mismatch"], [{"name": "inspect-ai", "declared": "requirement inspect-ai==0.3.298",
+                                          "installed": "requirement inspect-ai==0.3.297"}])
 
     def test_pnpm_reads_dependencies(self):
         data = [{"path": "/x", "dependencies": {"paperclipai": {"version": "2026.1214.0"},

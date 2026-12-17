@@ -128,7 +128,7 @@ nix-darwin 的 homebrew 模块 + nix-homebrew 能把 taps、formula、cask、mas
 ## 推荐路径
 
 ```timeline
-现在 | 补单一源 | 已定：清单生成 + 只读对账 census --diff，由 notes 会话落
+现在 | 补单一源 | 已落地：tools.toml 生成 Brewfile 与 Brewfile.uv，reconcile 只读对账（notes 工作区，待提交）
 下一步 | 一份清单 | tools.toml 生成 Brewfile、Brewfile.uv 与 npm、mise 列表
 暂缓 | Nix 试点 | owner 16:00 决定暂不做 Nix 采用决定
 暂缓 | Nix 顶层声明 | 只读 dry-run：cleanup=check 对 Brewfile 零差异才继续

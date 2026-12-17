@@ -7,4 +7,4 @@
 - `docs/decision-2026-12-17.md` — 主席裁决与下一步
 - `docs/committee/2026-12-17/` — 六位委员与红队的独立评审原稿
 
-状态：owner 已确认（2026-12-17 16:00:28）：执行第一步「一份清单 → 各渠道声明 → 只读对账」，落在 notes 仓库（notes 会话）；Nix 采用决定（devShell 试点、nix-darwin dry-run）暂缓。本仓库不改主机；主机软件清点与各渠道声明仍归 `~/projects/agentic-workstation-notes`（notes 会话）。
+状态：owner 已确认（2026-12-17 16:00:28）：执行第一步「一份清单 → 各渠道声明 → 只读对账」，落在 notes 仓库（notes 会话）。第一步已在 notes 工作区落地（未提交，16:56 核对通过），另有 22 项装了没声明待 owner 定去留。Nix 采用决定（devShell 试点、nix-darwin dry-run）暂缓。本仓库不改主机；主机软件清点与各渠道声明仍归 `~/projects/agentic-workstation-notes`（notes 会话）。

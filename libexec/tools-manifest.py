@@ -209,7 +209,7 @@ def ruby_string(parts):
             out.append(ruby_literal(file_url(os.path.normpath(ref))))
         else:
             base, rel = ("Dir.home", ref[2:]) if ref.startswith("~/") else ("__dir__", ref)
-            out.append("#{uv_file_url.(File.join(" + base + ", " + json.dumps(rel, ensure_ascii=False) + "))}")
+            out.append("#{uv_file_url.(File.join(" + base + ", " + quote(rel) + "))}")
     return "".join(out) + '"'
 
 

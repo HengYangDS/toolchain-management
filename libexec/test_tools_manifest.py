@@ -172,6 +172,13 @@ class Pieces(unittest.TestCase):
                 rendered = tools.render_brewfile_uv(manifest)
             self.assertIn('uv "tool @ #{uv_file_url.(File.join(__dir__, "vendor dir/a.whl"))}"\n', rendered)
 
+    def test_relative_paths_escape_ruby_interpolation(self):
+        entry = {"name": "tool", "path": "vendor/a#{b}.whl",
+                 "with": ["dep @ file://vendor/c#{d}.whl"]}
+        rendered = tools.render_uv(entry)
+        self.assertIn('File.join(__dir__, "vendor/a\\#{b}.whl")', rendered)
+        self.assertIn('File.join(__dir__, "vendor/c\\#{d}.whl")', rendered)
+
     def test_uv_home_paths_resolve_from_dir_home(self):
         with tempfile.TemporaryDirectory() as home:
             os.makedirs(os.path.join(home, "projects", "symphron"))

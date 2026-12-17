@@ -277,6 +277,7 @@ casks = [
   { name = "antigravity-ide", desc = "AI Coding Agent IDE" },
   { name = "awesun", desc = "Remote desktop control and monitoring tool" },
   { name = "baidunetdisk", desc = "Cloud storage service" },
+  { name = "basictex", desc = "Compact TeX distribution as alternative to the full TeX Live / MacTeX" },
   { name = "bitwarden", desc = "Open source desktop password manager with encrypted vault and autofilling" },
   { name = "blender", desc = "3D creation suite" },
   { name = "cc-switch", desc = "Configuration manager for AI coding agents" },

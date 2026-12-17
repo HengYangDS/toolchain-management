@@ -505,6 +505,8 @@ cask "antigravity-ide"
 cask "awesun"
 # Cloud storage service
 cask "baidunetdisk"
+# Compact TeX distribution as alternative to the full TeX Live / MacTeX
+cask "basictex"
 # Open source desktop password manager with encrypted vault and autofilling
 cask "bitwarden"
 # 3D creation suite

@@ -1676,3 +1676,13 @@ log)? Homebrew `llama.cpp` 1.0.0 on the same GGUF blob Ollama uses, MTP kept (`-
   **改法**：用 `mcp__scheduled-tasks__update_scheduled_task` 只改 `hindsight-daily-audit` 的 `prompt`（未动 model、cron、标题）：在 `Do:` 第 9 步之后加第 10 步——`nice -n 10 timeout 120 /opt/homebrew/bin/python3.14 -I /Users/yheng/projects/toolchain-management/libexec/tools-manifest.py reconcile`，对比 tools.toml 与主机九个渠道；exit 0 不出声，exit 1 原样报（差异归软件供应链会话处理），exit 2 或其他非零报出打印内容与退出码，不改任何东西。健康汇总行的末尾加「主机工具链与 tools.toml 一致」，开头历史里加一句 Step 10 的由来。
   **验证**：改完读回 `~/.claude/scheduled-tasks/hindsight-daily-audit/SKILL.md`，正文与预期 11,194 字符逐字一致（frontmatter 未动）；注册表 `model` 仍是 `claude-code-opus-5-5`，`promptFileHash` 从 `484c9e96…` 变为 `ab913c1a…`；只读清单 `--runtime claude --report` 复跑「Claude：共 6 条，待运行 6；可删 0，结构缺陷 0」。11:37 单跑 `reconcile`：「结论：全部 9 个渠道一致。」exit 0。
   **未证实**：第 10 步在定时运行里真正执行要等 12-19 09:17 的审计读回执。
+
+- **12-18 11:53–12:3x kopia 备份清单的失效路径与 `evidence.tar.gz` 的处置**（owner 11:53:35「按照你认为最优最干净的方式」，回答 11:09 报告里留下的两问）：
+
+  **清单**：失效的不止第 50–51 行。第 49 行 `~/.skills-manager/skills-manager.db` 今早 09:15 也消失了，`~/.skills-manager` 现在只剩 `bin/`、空的 `cache/`、`logs/`、`scenarios/`、`skills/` 和 `.secret.key`。技能库搬到了 `~/Library/Application Support/skills-manager/library`（`repo-config.json` 的 `repo_path` 所指），新位置的数据库在 kopia 里还没有任何快照。12-18 03:30 那次因此是 `sources=42`、`failed=0`；旧数据库最后一次快照是 12-18 03:30:45，旧 `skills` 树最后一次是 12-17 03:32:16。改法：删掉 3 条失效路径，备份跟到新位置（`repo-config.json`、`library/.secret.key`、`library/skills-manager.db`、`library/skills`），并把运行备份的 `daily-backup.sh` 与 `com.yheng.kopia-daily.plist` 加进清单——这两样此前不在清单里，`~/projects` 下一二层也没有同名副本。改后 47 条路径全部存在。`skills` 树保留的理由：它的 `main` 在 `HengYangDS/personal-agent-skills-library`（本地 `97f074b` = 远端 main），但树里有 7 个未跟踪文件（`architecture-designer/` 6 个、`.skills-manager/skills/4aa46c64….json` 1 个）没有别的副本，而 `worktree-snapshots.sh` 只扫 `~/projects`。
+
+  **脚本**：`daily-backup.sh` 原来对不存在的路径直接 `continue`，清单里的路径消失不会让 `failed` 变数字。改成记一次失败并写一行日志。用临时 HOME 加桩 kopia 演练过：存在的路径照常快照（`sources=1`），不存在的路径 `failed=1` 并写出 `FAILED … (listed in sources.txt but does not exist)`；真实的 `last-run.txt` 没有被动（仍是 `2026-12-18 03:30:49 sources=42 failed=0`）。
+
+  **`evidence.tar.gz`**：不动。事实：`~/projects/handoffs/2026-12-17-local-ai-evals/evidence.tar.gz`（52,305,220 字节，sha256 `f41025a4…`，与同目录 README 记的一致）装的是已冻结仓库 `local-ai-evals`（无远端）未跟踪的 `build/evidence/` 树：3903 个文件、188,096,658 字节，另有 4201 个 `._` 与 `.DS_Store` 条目。`~/projects/local-models/build/evidence`（79,358 个文件、17 GB）里这 3903 个文件一个都没有（同名 0 个），废纸篓顶层也没有 `local-ai-evals*`。它是那 188 MB 的唯一副本，正是清单第一行说的「没有别处副本的状态」。每日核对的第 8 步只列 `-mtime -1` 的文件，按文件时间 12-17 16:39 推算，12-19 09:47 那次它已超过 24 小时，不会再报；那个任务的提示没有改。
+
+  **未证实**：新位置今晚 03:17 第一次快照，要等 12-19 09:47 的核对读回；`skills-manager.db` 是在库进程运行时被快照的，副本是否一致取决于 SQLite 的写入方式（旧位置时也是这样）；旧 `.secret.key` 何时可以不再备份，只有 SKILLS 管理会话能说。

@@ -1722,3 +1722,26 @@ log)? Homebrew `llama.cpp` 1.0.0 on the same GGUF blob Ollama uses, MTP kept (`-
   **计划**：`docs/plan-2026-12-17.md` §7.1 加一行「12-18 15:3x 没有等你定的事」；§7.2 加 12-19 09:58 唤醒 `3495ed16` 的读回行；§7.3 加 12-18 下午 kopia 三项的已证实摘要与夜间运行这一项未证实及其关闭办法。
 
   **未证实**：无新增；今晚 03:17 夜间运行仍等 12-19 09:58 读回。
+
+- **12-18 16:1x–17:1x owner 11:33 升级的核对与本批升级（工具供应链会话，owner 15:58:03「继续推进」）**：
+
+  **owner 11:33 的 Homebrew 批次**。事实：`atuin` 记 11:33:29 `brew uprade --debug`（原样拼写）、11:33:35 `brew upgrade --debug`、11:38:38 `brew upgrade workbuddy-cn`、13:29:32 `brew cleanup`；一批 Cellar/Caskroom 目录的 mtime 在 11:33–11:36。计划里排在 12-18 23:45 的 6 项（`context7-mcp`、`likec4`、`vim`、`cuadriver`、`opencode-desktop`、`wechat`）已不在 16:47 的 `brew outdated --verbose` 里（输出为空），这一批由 owner 的 shell 完成，没有会话命令参与。会话内唤醒 `e22901a2`（12-18 23:45）因此删除，`CronList` 读回只剩 `3495ed16`（12-19 09:58 读回）。
+
+  **本批升级**（16:18–16:47，逐条读回见 `../handoffs/2026-12-18-host-upgrade/README.md`）：
+  - npm 全局（`mise which npm` 为 12.2.3）：`context-mode` 2.2.20→2.2.21；`rea-agents` 7.1.0→7.2.0；`teamai-cli` 0.31.0→0.32.0；`oh-my-codex` 0.22.67→0.24.4（`--allow-scripts=oh-my-codex`）。`rea-agents` 第一次安装被 npm 12 拦下 `frida@17.31.1` 的 install script，`require('frida')` 报缺 `frida_binding.node`；按 12-15 的先例用 `--allow-scripts=frida` 重装一次，读回 `frida loaded …` 与 `rea --version` 7.2.0；npm 用户级 `allow-scripts` 设置未动。`omx --version` 为 `oh-my-codex v0.24.4`，`omx doctor` 19 passed、6 warnings、0 failed（未跑 `omx setup`，告警只记录）。
+  - mise 全局：`architecture-publisher` 0.29.0→0.30.0。第一次 180 秒超时，停在 51.7/101.4 MB；重试 `timeout 1500` 后台完成，exit 0。`mise which archpub` 与 `mise exec -- archpub --version` 读回 0.30.0；本会话 shell 的 PATH 快照仍指 0.29.0，新 shell 解析到 0.30.0。
+  - App Store：Microsoft OneNote 16.115.3→16.118。第一次 `mas upgrade 784801555` 300 秒超时，停在 Updating；第二次 exit 1 报 `No installed apps with ADAM ID 784801555`，而包体已是 16.118、缺 `Contents/_MASReceipt`，Spotlight 的 App Store ID 为空，`mas list` 与 `reconcile` 都认不出它（`reconcile` 报声明了没装）。用 `mas install 784801555` 重装后回执恢复：`mas list 784801555` 显示 16.118，`mas outdated` 为空，`codesign --verify --deep --strict` exit 0，Spotlight 读回 AdamID 784801555、Version 16.118。
+
+  **回滚表演练一条**：按 runbook 的 npm global 行 `install -g context-mode@2.2.20` 回滚，`npm ls -g` 与 `context-mode --version` 读回 2.2.20，再装回 2.2.21 读回一致（`context-mode-install.log`、`context-mode-rollback.log`、`context-mode-restore.log`）。`upgrade-runbook.md` 的「Not verified」相应改为：除 npm global 这一行外，其余回滚命令与 Paperclip 数据库恢复仍未验证。
+
+  **rustup 链接**。`brew bundle check --file=Brewfile --no-upgrade` 失败，报 `Formula rustup needs to be linked.`。事实：`rustup` 1.29.4 是 keg-only（理由 `it conflicts with rust`），`bin/` 下有 14 个名字（`cargo`、`rustc`、`rust-analyzer` 等）；`rust` 1.100.1 与 `rust-analyzer` 2026-12-14 占着 `/opt/homebrew/bin` 下同名的链接。`brew link --force --dry-run rustup` 列出 15 个文件，`--overwrite` 会移除 `rust` 与 `rust-analyzer` 的链接；`rustc`、`cargo`、`rust-analyzer` 当前都解析到 Homebrew 的版本。决定：`tools.toml` 的 `rustup` 条目去掉迁移来的 `link = true`，`generate` 重生成 `Brewfile`（一行）；`brew unlink rustup` 清掉 11:36 升级留下的 5 个 symlink（含绝对的 `/opt/homebrew/bin/rustup`）。现在 `which rustup` 为 `/opt/homebrew/opt/rustup/bin/rustup`（`~/.zshrc` 本就有这个 PATH），`rustc`/`cargo`/`rust-analyzer` 仍是 Homebrew 的；`brew bundle check --file=Brewfile --no-upgrade --verbose` 读回 `The Brewfile's dependencies are satisfied.`，exit 0。要撤销，把 `link = true` 加回并 `generate`。`inventory.md` 不记版本号与链接，正文无需改。
+
+  **对账与渠道**（16:47 与改完 `tools.toml` 后各读一次）：`reconcile` 9 个渠道一致；`brew outdated`、`uv tool list --outdated`、`pnpm outdated -g`、`mas outdated` 均为空，`mise outdated --global --bump` 全部最新，`npm outdated -g` 只剩 `npm` 11.21.3→12.2.3（Homebrew node 自带，按 D-92 忽略）。
+
+  **grype**（16:37–16:45；库 2026-12-14T06:33:18Z，与 12-15 基线同一份，未 `grype db update`；数字为 Critical / High / Medium，括号内总行数）：uv `d1.json` 2/42/138（240），与 12-15 相同；npm `d2.json` 0/1/0（1），12-15 为 1/5/1（7）；pnpm `d3.json` 0/1/1（2），相同；hermes `d4.json` 15/153/439（1048），12-15 为 13/94/133（345）。`hermes-ch-old.txt` 与 `hermes-ch-new.txt` 按 `name@version severity` 去重比较，只多 `ffmpeg@8.1.3 Critical` 与 `ffmpeg@8.1.3 High` 两项；ffmpeg 命中都在 `av` 18.1.1 自带的 `av/.dylibs/libavcodec.62.28.103.dylib`，位于 12-17 建的 Hermes install `~/.hermes/installs/755d18fbe26cd996/environments/*/venv`（5 个环境）。不是本批引入；不改 Hermes 自己的 venv，记录在此，待 Hermes 升级 `av` 后下次重扫再看。
+
+  **未变的东西**：`~/.codex/hooks.json` mtime 2026-12-11 01:50:26、sha256 `38599555…`；`~/.codex/config.toml` mtime 2026-12-18 01:58:25、sha256 `cb7418a5…`（`codex-config-after.sha`）。证据目录 `../handoffs/2026-12-18-host-upgrade/`。
+
+  **对账时出现又关闭的一项**：17:20 `reconcile` 报 uv 差异——`symphron` 声明 `path = "~/projects/symphron"`，实装回执的 requirement 却是 `file:///Users/yheng/projects/symphron-worktrees/20261218-docs-toolchain-fixes`（回执 mtime 16:53:07；该 worktree 已删，17:16 时 worktrees 目录下只有 `20261218-test-truth`）。主检出 `~/projects/symphron` 干净、HEAD `cecaefe`。17:22 按声明 `uv tool install --force "$HOME/projects/symphron"` 重装，读回 `symphron v0.6.0 [required: file:///Users/yheng/projects/symphron]`、`symphron --version` 0.6.0；17:23 `reconcile` 读回全部 9 个渠道一致（exit 0）。
+
+  **未证实**：grype 用的是 12-14 的库，之后的公告未覆盖；`rustup` 自己 toolchain 的 rustc 版本未单独打印（`rustc --version` 是 Homebrew 1.100.1，`rustup toolchain list` 显示 `stable-aarch64-apple-darwin` active）。

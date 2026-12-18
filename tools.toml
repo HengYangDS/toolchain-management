@@ -212,7 +212,7 @@ formulae = [
   { name = "rust-parallel", desc = "Run commands in parallel with Rust's Tokio framework" },
   { name = "rust-script", desc = "Run Rust files and expressions as scripts without any setup or compilation step" },
   { name = "rust-wasm", desc = "Rust standard library and sysroot for WebAssembly targets" },
-  { name = "rustup", desc = "Rust toolchain installer", link = true },
+  { name = "rustup", desc = "Rust toolchain installer" },
   { name = "scc", desc = "Fast and accurate code counter with complexity and COCOMO estimates" },
   { name = "sccache", desc = "Used as a compiler wrapper and avoids compilation when possible" },
   { name = "semgrep", desc = "Easily detect and prevent bugs and anti-patterns in your codebase" },

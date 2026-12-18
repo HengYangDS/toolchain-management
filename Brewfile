@@ -384,7 +384,7 @@ brew "rust-script"
 # Rust standard library and sysroot for WebAssembly targets
 brew "rust-wasm"
 # Rust toolchain installer
-brew "rustup", link: true
+brew "rustup"
 # Fast and accurate code counter with complexity and COCOMO estimates
 brew "scc"
 # Used as a compiler wrapper and avoids compilation when possible

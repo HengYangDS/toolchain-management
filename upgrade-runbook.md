@@ -1,7 +1,7 @@
 # Host software upgrade runbook
 
 Use this when the host's software is brought to its latest stable releases.
-The upgrade and check commands below were run on this host on 2026-11-18; the rollback commands were not, see [Not verified](#not-verified).
+The upgrade and check commands below were run on this host on 2026-11-18; of the rollback commands only the npm global one has been run (2026-12-18), see [Not verified](#not-verified).
 What changed that day is recorded in [supply-chain.md](supply-chain.md#host-upgrade-on-2026-11-18).
 
 It covers what this Mac installs outside any repository: Homebrew formulae and casks, uv tools, npm and pnpm globals, the mise global tools, App Store apps and the Command Line Tools.
@@ -204,6 +204,6 @@ Run one batch at a time and finish its checks before the next.
 
 ## Not verified
 
-- Every command in the rollback table, and restoring a Paperclip database backup.
+- Every command in the rollback table except the npm global one (verified 2026-12-18 with context-mode 2.2.21 -> 2.2.20 -> 2.2.21), and restoring a Paperclip database backup.
 - A pass under a mise `minimum_release_age` other than `"0h"`.
 - A rebuild of the host from the Brewfile and receipts.

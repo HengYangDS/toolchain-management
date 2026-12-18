@@ -1700,3 +1700,13 @@ log)? Homebrew `llama.cpp` 1.0.0 on the same GGUF blob Ollama uses, MTP kept (`-
   **失败分支**。事实：分支在调用 kopia 之前就 `continue`，不依赖 kopia，所以临时 HOME 加桩的演练已经覆盖它；没被覆盖的只是真实 kopia 对新路径的快照，这一条已由上面的真实快照补上。
 
   **仍未证实**：今晚 03:17 夜间运行读新清单的结果——要等 12-19 09:47 的核对回执；第 10 步 reconcile 在定时运行里的首次执行——要等 12-19 09:17 的审计回执。两者由会话内唤醒（12-19 09:58）读回。旧 `.secret.key` 能否停备，SKILLS 管理会话 12:2x 收到消息、仍在运行、尚未回话。
+
+- **12-18 13:1x–13:2x 旧 `.secret.key` 停备，缓存维持排除**（SKILLS 管理会话 13:1x 回话；owner 12:42「未证实项为何不去证实」的延续）：
+
+  **它的回话**（只读查证，未改文件）：旧 `~/.skills-manager/.secret.key` 可以停备；`library/cache` 里没有不可重建的内容，维持排除。隔离 HOME 实测 `skills-manager-cli` 只读库目录下的 `.secret.key`，库目录由 `repo-config.json` 的 `repo_path` 决定；现在的库里 `enc:v1:` 计数为 0；它查不了旧库有没有加密值（已不在盘上）；别删 `~/.skills-manager`（CLI 还在里面）；`library/cache` 里 10 个有效克隆都有远端、工作区干净、无 stash、无本地提交，102 个 0 字节锁文件，1 个 605 MB 的 `6e18aa23e1f0d144` 是 hyperframes 的残缺克隆（603 MB 是 LFS 对象，未重克隆验证），库数据库里没有包的来源指向 cache。
+
+  **我补上的那一项**。事实：把 kopia 里旧路径的每个不同内容根还原到临时目录查 `enc:v1:`（只计数，不打印任何值）。`~/.skills-manager/skills-manager.db`：12 份快照只有 1 个内容根（147,456 字节，自 12-10 未变），0 处。`~/.skills-manager/external/library-0e7f75ac1f/skills-manager.db`：11 份快照 11 个不同内容根（1,814,528–1,875,968 字节），全部 `integrity_check` ok，0 处。`…/skills` 树：11 份快照 9 个不同内容根，还原各自的 `.skills-manager` 子目录（217–276 个文件），0 处。临时目录已删。所以旧 key 在任何快照里都不解密任何东西，停备不丢东西。
+
+  **改动**：`~/.config/kopia/sources.txt` 删掉 `~/.skills-manager/.secret.key` 一行（文件本身留在盘上，归 SKILLS 会话），改后 44 条路径全部存在。明早的会话内唤醒由 `ba7420ac` 重设为 `3495ed16`（来源数 44，去掉已过时的第三项）。
+
+  **未证实**：今晚 03:17 夜间运行读 44 条清单的结果，12-19 09:47 核对读回。

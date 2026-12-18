@@ -14,4 +14,4 @@
 
 检查：`just check`（prettier、单元测试、`generate --check`）；`just fix` 格式化 Markdown。
 
-状态：2026-12-17 从 notes 仓库迁入（来源 commit `586d304`），notes 只留一行指向这里；宿主 `~/.local/libexec/agent/supply-census.py` 指向本仓库。Nix 采用决定暂缓（owner 12-17 16:00:28）。阶段 1–4 已完成（12-18 02:xx），收口之后的后续规划见 `docs/plan-2026-12-17.md` §7；仓库无远端，备份走 `git-bundles.sh` 的自包含 bundle（`~/.local/state/git-bundles/toolchain-management.bundle`）。
+状态：2026-12-17 从 notes 仓库迁入（来源 commit `586d304`），notes 只留一行指向这里；宿主 `~/.local/libexec/agent/supply-census.py` 指向本仓库。Nix 采用决定暂缓（owner 12-17 16:00:28）。阶段 1–4 已完成（12-18 02:xx），收口之后的后续规划见 `docs/plan-2026-12-17.md` §7；仓库有私有 GitHub 远端 `HengYangDS/toolchain-management`（`origin`，12-18 建），备份另有 `git-bundles.sh` 的自包含 bundle（`~/.local/state/git-bundles/toolchain-management.bundle`）。

@@ -284,7 +284,6 @@ casks = [
   { name = "chatgpt", desc = "OpenAI's official ChatGPT desktop app" },
   { name = "claude", desc = "Anthropic's official Claude AI desktop app" },
   { name = "claude-code@latest", desc = "Terminal-based AI coding assistant" },
-  { name = "cmux", desc = "Ghostty-based terminal with vertical tabs and notifications for AI coding agents" },
   { name = "codex", desc = "OpenAI's coding agent that runs in your terminal" },
   { name = "copilot-cli", desc = "Brings the power of Copilot coding agent directly to your terminal" },
   { name = "cuadriver", desc = "Background desktop automation driver for AI agents" },

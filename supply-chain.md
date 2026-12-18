@@ -1710,3 +1710,15 @@ log)? Homebrew `llama.cpp` 1.0.0 on the same GGUF blob Ollama uses, MTP kept (`-
   **改动**：`~/.config/kopia/sources.txt` 删掉 `~/.skills-manager/.secret.key` 一行（文件本身留在盘上，归 SKILLS 会话），改后 44 条路径全部存在。明早的会话内唤醒由 `ba7420ac` 重设为 `3495ed16`（来源数 44，去掉已过时的第三项）。
 
   **未证实**：今晚 03:17 夜间运行读 44 条清单的结果，12-19 09:47 核对读回。
+
+- **12-18 15:2x–15:3x housekeeping 与计划更新**（owner 15:25「继续推进，做好 housekeeping」）：
+
+  **盘点**（只读）：`/tmp/kopia-*`、`/tmp/hindsight-*`、`/tmp/audit-*` 无残留；`~/.local/state/kopia/` 只有历史文件与 `last-run.txt`（仍是 `2026-12-18 03:30:49 sources=42 failed=0`），未动。仓库工作树干净，HEAD `868f16d` 与 `origin/main` 一致。
+
+  **kopia 状态**：新技能库源 `~/Library/Application Support/skills-manager` 的 `snapshot list` 只有 12-18 12:47:24 CST `ked75e690960d7f64c202afd98e924605`（159.1 MB，files:5867 dirs:1107）一条，带 `latest-1` 到 `annual-1` 标签。iCloud 仓库 `/Users/yheng/Library/Mobile Documents/com~apple~CloudDocs/Backups/yheng-macbook-pro/kopia` 共 2,205 个文件，`fileproviderctl evaluate` 读到 `pending_upload=0 not_downloaded=0`。
+
+  **会话内唤醒**：`CronList` 只有两条，`e22901a2`（12-18 23:45 下一批升级）与 `3495ed16`（12-19 09:58 读回今晚备份与审计第 10 步），与预期一致。
+
+  **计划**：`docs/plan-2026-12-17.md` §7.1 加一行「12-18 15:3x 没有等你定的事」；§7.2 加 12-19 09:58 唤醒 `3495ed16` 的读回行；§7.3 加 12-18 下午 kopia 三项的已证实摘要与夜间运行这一项未证实及其关闭办法。
+
+  **未证实**：无新增；今晚 03:17 夜间运行仍等 12-19 09:58 读回。

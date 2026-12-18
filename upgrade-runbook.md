@@ -1,7 +1,7 @@
 # Host software upgrade runbook
 
 Use this when the host's software is brought to its latest stable releases.
-The upgrade and check commands below were run on this host on 2026-11-18; of the rollback commands only the npm global (2026-12-18) and mise global (2026-12-19) ones have been run, see [Not verified](#not-verified).
+The upgrade and check commands below were run on this host on 2026-11-18; of the rollback commands the npm global (2026-12-18), mise global and uv tool (2026-12-19) ones have been run, see [Not verified](#not-verified).
 What changed that day is recorded in [supply-chain.md](supply-chain.md#host-upgrade-on-2026-11-18).
 
 It covers what this Mac installs outside any repository: Homebrew formulae and casks, uv tools, npm and pnpm globals, the mise global tools, App Store apps and the Command Line Tools.
@@ -194,16 +194,16 @@ Run one batch at a time and finish its checks before the next.
 
 ## Rollback
 
-| Owner       | How                                                                                                                                                                                  |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| uv tool     | `uv tool install --force` with the requirements, constraints and overrides in the saved receipt                                                                                      |
-| npm global  | `"$(mise which npm)" install -g <name>@<previous version>`                                                                                                                           |
-| pnpm global | `pnpm add -g paperclipai@<previous version>`, then restore the database backup if migrations ran                                                                                     |
-| mise global | `mise use -g <tool>@<previous version>`; it rewrites the request in `~/.config/mise/config.toml`, so undo it with `mise use -g <tool>@<request saved before>` (for example `latest`) |
-| Homebrew    | A previous version is available only while its bottle is still cached; otherwise pin the formula and wait for the next release                                                       |
+| Owner       | How                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| uv tool     | `uv tool install --force` with the requirements, constraints and overrides in the saved receipt, its `python`, and a flag for each `[tool.options]` key (`index` → `--default-index`, `link-mode` → `--link-mode`, `no-build` → `--no-build`, `exclude-newer` → `--exclude-newer`); a key left out drops from the new receipt. Compare the new receipt and `uv pip freeze` with the saved ones |
+| npm global  | `"$(mise which npm)" install -g <name>@<previous version>`                                                                                                                                                                                                                                                                                                                                     |
+| pnpm global | `pnpm add -g paperclipai@<previous version>`, then restore the database backup if migrations ran                                                                                                                                                                                                                                                                                               |
+| mise global | `mise use -g <tool>@<previous version>`; it rewrites the request in `~/.config/mise/config.toml`, so undo it with `mise use -g <tool>@<request saved before>` (for example `latest`)                                                                                                                                                                                                           |
+| Homebrew    | A previous version is available only while its bottle is still cached; otherwise pin the formula and wait for the next release                                                                                                                                                                                                                                                                 |
 
 ## Not verified
 
-- Every command in the rollback table except the npm global one (verified 2026-12-18 with context-mode 2.2.21 -> 2.2.20 -> 2.2.21) and the mise global one (verified 2026-12-19 with architecture-publisher 0.30.0 -> 0.29.0 -> `latest` 0.30.0, the earlier version still installed, `config.toml` byte-identical afterwards), and restoring a Paperclip database backup.
+- The pnpm global and Homebrew rows of the rollback table, and restoring a Paperclip database backup. Verified: npm global (2026-12-18, context-mode 2.2.21 -> 2.2.20 -> 2.2.21); mise global (2026-12-19, architecture-publisher 0.30.0 -> 0.29.0 -> `latest` 0.30.0, `config.toml` byte-identical afterwards); uv tool (2026-12-19, cli-anything-hub 0.4.1 -> 0.4.0 -> 0.4.1 from the saved receipt: `uv pip freeze` identical, and the receipt byte-identical only once `--default-index` and `--link-mode` were passed for its two `[tool.options]` keys).
 - A pass under a mise `minimum_release_age` other than `"0h"`.
 - A rebuild of the host from the Brewfile and receipts.

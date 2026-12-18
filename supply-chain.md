@@ -1686,3 +1686,17 @@ log)? Homebrew `llama.cpp` 1.0.0 on the same GGUF blob Ollama uses, MTP kept (`-
   **`evidence.tar.gz`**：不动。事实：`~/projects/handoffs/2026-12-17-local-ai-evals/evidence.tar.gz`（52,305,220 字节，sha256 `f41025a4…`，与同目录 README 记的一致）装的是已冻结仓库 `local-ai-evals`（无远端）未跟踪的 `build/evidence/` 树：3903 个文件、188,096,658 字节，另有 4201 个 `._` 与 `.DS_Store` 条目。`~/projects/local-models/build/evidence`（79,358 个文件、17 GB）里这 3903 个文件一个都没有（同名 0 个），废纸篓顶层也没有 `local-ai-evals*`。它是那 188 MB 的唯一副本，正是清单第一行说的「没有别处副本的状态」。每日核对的第 8 步只列 `-mtime -1` 的文件，按文件时间 12-17 16:39 推算，12-19 09:47 那次它已超过 24 小时，不会再报；那个任务的提示没有改。
 
   **未证实**：新位置今晚 03:17 第一次快照，要等 12-19 09:47 的核对读回；`skills-manager.db` 是在库进程运行时被快照的，副本是否一致取决于 SQLite 的写入方式（旧位置时也是这样）；旧 `.secret.key` 何时可以不再备份，只有 SKILLS 管理会话能说。
+
+- **12-18 12:42–12:5x 把上一条里的未证实项当场证实**（owner 12:42:01「继续推进，未证实项为何不去证实」）：
+
+  **新位置的真实快照与数据库副本**。事实：把清单改成备份整个 `~/Library/Application Support/skills-manager`（而不是它的内部文件），因为失效的正是应用内部路径；`library/cache`（971 MB 的上游仓库克隆，`repos/6e18aa23e1f0d144` 一个就 605 MB，含 git-lfs 对象）用 kopia 的按来源策略排除：`kopia policy set <来源> --add-ignore 'library/cache'`，读回 `policy show` 已带这条规则，估计大小从 1.2 GB 降到 159.1 MB、5,867 个文件。12:47:24 建了第一份快照 `ked75e690960d7f64c202afd98e924605`（159.1 MB，files:5867 dirs:1107，description `verify`）。还原到临时目录核对：`library/cache` 不在；未跟踪的 `architecture-designer/SKILL.md` 在；`repo-config.json` 在；`.secret.key` 与线上逐字节相同；`skills-manager.db` 与线上逐字节相同，并带上了 `-shm`（32,768 字节）和 `-wal`（0 字节）；`PRAGMA integrity_check` 为 ok，`foreign_key_check` 0 行，15 张表名与线上一致，逐表行数与线上一致（共 7,534 行）。临时目录已删。库进程当时在跑（锁文件写着 `reindex sync metadata`），数据库是 WAL 模式，这次副本一致；这是这一次读到的结果，不是对每次运行的保证。
+
+  **清单**。事实：另加 `~/.config/kopia/repository.config`（607 字节；键只有 storage.type、storage.config.path、缓存目录、主机名、用户名等，没有凭据），脚本靠它找仓库路径。改后 45 条路径全部存在。
+
+  **核对任务第 8 步与 `evidence.tar.gz`**。事实：用与 12-19 09:47 同一时刻等价的条件 `find /Users/yheng/projects/handoffs -type f -size +10M -newermt '2026-12-18 09:47:00'` 查，结果为空；此刻 `-mtime -1` 仍会列出它（文件时间 12-17 16:39，现在 20 小时）。所以明天 09:47 那次不会再报它。
+
+  **密钥哈希**。事实：两个 `.secret.key` 的 sha256 前缀不在 `toolchain-management`、`~/.config/kopia`、`~/.claude/scheduled-tasks` 的任何文件里，也不在 toolchain-management 的 git 历史里（`rg -l` 与 `git log -S` 都为空）；没有任何脚本对这个文件做哈希。哈希只出现在本会话的对话记录里。
+
+  **失败分支**。事实：分支在调用 kopia 之前就 `continue`，不依赖 kopia，所以临时 HOME 加桩的演练已经覆盖它；没被覆盖的只是真实 kopia 对新路径的快照，这一条已由上面的真实快照补上。
+
+  **仍未证实**：今晚 03:17 夜间运行读新清单的结果——要等 12-19 09:47 的核对回执；第 10 步 reconcile 在定时运行里的首次执行——要等 12-19 09:17 的审计回执。两者由会话内唤醒（12-19 09:58）读回。旧 `.secret.key` 能否停备，SKILLS 管理会话 12:2x 收到消息、仍在运行、尚未回话。

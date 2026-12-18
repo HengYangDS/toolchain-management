@@ -49,6 +49,7 @@ formulae = [
   { name = "cc-switch-cli", desc = "All-in-one assistant tool for Claude Code, Codex, Gemini, OpenCode and OpenClaw" },
   { name = "ccache", desc = "Object-file caching compiler wrapper" },
   { name = "ccusage", desc = "CLI tool for analyzing Claude Code usage from local JSONL files" },
+  { name = "chrome-devtools-mcp", desc = "Chrome DevTools for coding agents" },
   { name = "cmake", desc = "Cross-platform make" },
   { name = "cmake-docs", desc = "Documentation for CMake" },
   { name = "container", desc = "Create and run Linux containers using lightweight virtual machines" },

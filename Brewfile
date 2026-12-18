@@ -56,6 +56,8 @@ brew "cc-switch-cli"
 brew "ccache"
 # CLI tool for analyzing Claude Code usage from local JSONL files
 brew "ccusage"
+# Chrome DevTools for coding agents
+brew "chrome-devtools-mcp"
 # Cross-platform make
 brew "cmake"
 # Documentation for CMake

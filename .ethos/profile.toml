@@ -1,0 +1,6 @@
+profile_id = "toolchain-management"
+
+[openspec]
+material_paths = [
+  "**",
+]

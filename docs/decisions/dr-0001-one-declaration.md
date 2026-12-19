@@ -26,7 +26,7 @@ committee of seven reviewers studied how to manage the toolchain as one thing, i
 ## Decision
 
 - The desired state of all nine channels is one declaration, `catalog/tools.toml`. Every other
-  view of it, such as a Brewfile for `brew bundle`, is generated from it and is not tracked.
+  view of it, such as a Brewfile for Homebrew's bundle command, is generated from it and is not tracked.
 - Each channel keeps its own installer and its own record of what it installed: Homebrew's
   Cellar, uv's tool receipts, npm's and pnpm's global prefixes, mise's global configuration.
   The declaration never copies such a record.

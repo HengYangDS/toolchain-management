@@ -20,7 +20,7 @@ Nix's strengths (a content-addressed store, pure derivations, `flake.lock`, roll
 generations) hold for software that nixpkgs builds. Most of this host's software is not that:
 it is Homebrew casks, Mac App Store apps and apps installed by hand, which Homebrew and the App
 Store still install under nix-darwin. nix-darwin's Homebrew module writes a Brewfile and runs
-`brew bundle`; nix-homebrew manages Homebrew itself and its taps. Neither had been shown to work
+Homebrew's bundle command; nix-homebrew manages Homebrew itself and its taps. Neither had been shown to work
 with the Homebrew and macOS versions this host runs.
 
 ## Decision

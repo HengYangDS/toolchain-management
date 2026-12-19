@@ -108,7 +108,9 @@ class UvPlan(unittest.TestCase):
         self.assertIn("beta", self.commands[-1])
 
     def test_young_target_asks_osv_and_records_advisories(self):
-        young = lambda url: {"urls": [{"upload_time_iso_8601": YOUNG}]}  # noqa: E731
+        def young(url):
+            return {"urls": [{"upload_time_iso_8601": YOUNG}]}
+
         asked = []
         env = env_for(
             self.root,

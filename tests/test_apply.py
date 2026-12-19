@@ -4,6 +4,7 @@ import hashlib
 import json
 import tempfile
 import unittest
+import unittest.mock
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -424,8 +425,6 @@ class Verify(unittest.TestCase):
             list(applying.snapshot([str(listed)]).values()), [hashlib.sha256(b"x").hexdigest()]
         )
 
-
-import unittest.mock  # noqa: E402  (used through unittest.mock.patch above)
 
 if __name__ == "__main__":
     unittest.main()

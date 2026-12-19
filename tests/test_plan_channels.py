@@ -35,7 +35,10 @@ class OtherChannels(unittest.TestCase):
             ),
             ("/opt/mise/npm", "prefix"): (0, "/opt/homebrew\n", ""),
         }
-        fetch = lambda url: {"time": {"2.0.0": OLD, "1.0.0": OLD}}  # noqa: E731
+
+        def fetch(url):
+            return {"time": {"2.0.0": OLD, "1.0.0": OLD}}
+
         return env_for(
             self.root,
             {
@@ -100,7 +103,10 @@ class OtherChannels(unittest.TestCase):
                 "",
             ),
         }
-        gh = lambda path: [{"tag_name": "v0.31.0", "published_at": OLD}]  # noqa: E731
+
+        def gh(path):
+            return [{"tag_name": "v0.31.0", "published_at": OLD}]
+
         return env_for(
             self.root,
             {"mise": [{"name": "github:x/y", "version": entry_version}]},

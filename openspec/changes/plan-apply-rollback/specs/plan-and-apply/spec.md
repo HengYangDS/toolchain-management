@@ -1,3 +1,10 @@
+## Purpose
+
+The plan, apply and rollback verbs for the uv, npm and mise channels: what a plan binds by
+its digest, which gates guard an apply, what a receipt keeps, and how each channel's
+rollback is verified. An apply changes host software only after the owner has seen that
+plan and said yes.
+
 ## ADDED Requirements
 
 ### Requirement: Plan observes the host and changes nothing

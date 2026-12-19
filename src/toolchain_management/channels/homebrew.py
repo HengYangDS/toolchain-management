@@ -70,7 +70,7 @@ def census(
     outdated = json.loads(
         checked(run(["brew", "outdated", "--json=v2"], CENSUS_TIMEOUT, ENV), "brew outdated")
     )
-    reasons = catalog_holds(formulae) | catalog_holds(casks)
+    reasons = {"formulae": catalog_holds(formulae), "casks": catalog_holds(casks)}
     items, lookups = [], []
     for kind, flag, key in (("formulae", "--formula", "name"), ("casks", "--cask", "token")):
         entries = outdated.get(kind, [])
@@ -78,7 +78,7 @@ def census(
             continue
         sources = _sources(run, kind, flag, key, [entry["name"] for entry in entries])
         for entry in entries:
-            item = _candidate(entry, kind, reasons)
+            item = _candidate(entry, kind, reasons[kind])
             tap, path = sources.get(entry["name"], (None, None))
             if tap and path:
                 lookups.append((item, tap_repo(tap), path))

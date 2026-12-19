@@ -2,8 +2,12 @@
 
 import io
 import json
+import os
 import sys
+import tempfile
+import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from support import runner
@@ -27,6 +31,24 @@ class Process(unittest.TestCase):
             process.run([sys.executable, "-c", "import time; time.sleep(5)"], 1)[0], 124
         )
         self.assertEqual(process.run(["/no/such/command"], 5)[0], 127)
+
+    def test_the_deadline_also_ends_what_the_command_started(self):
+        with tempfile.TemporaryDirectory() as folder:
+            pid_file = Path(folder) / "pid"
+            script = (
+                "import subprocess, sys, time; "
+                "c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)']); "
+                f"open({str(pid_file)!r}, 'w').write(str(c.pid)); time.sleep(30)"
+            )
+            self.assertEqual(process.run([sys.executable, "-c", script], 2)[0], 124)
+            grandchild = int(pid_file.read_text())
+        for _ in range(40):
+            try:
+                os.kill(grandchild, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.05)
+        self.fail(f"process {grandchild} outlived the deadline")
 
     def test_checked_raises_with_stderr_or_exit_code(self):
         self.assertEqual(process.checked((0, "out", ""), "x"), "out")

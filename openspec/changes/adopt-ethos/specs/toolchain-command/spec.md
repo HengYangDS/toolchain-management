@@ -121,7 +121,7 @@ SHALL be printed as absolute `file://` URLs resolved against the catalog.
 
 `toolchain status` SHALL report whether the catalog loaded, the count of entries per channel, a
 reconcile summary naming every channel that differs, and every unmanaged source with its owner.
-It SHALL exit 0 when the catalog loads and every channel agrees, and 1 otherwise.
+It SHALL exit 0 when every channel agrees, and 1 when a channel differs or cannot be read.
 
 #### Scenario: One channel differs
 

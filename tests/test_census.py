@@ -156,6 +156,17 @@ class Homebrew(unittest.TestCase):
         self.assertEqual(item["published"], "2026-12-11T01:00:00Z")
         self.assertIsNone(item["note"])
 
+    def test_a_hold_applies_to_its_own_kind(self):
+        def entry(name):
+            return {"name": name, "installed_versions": ["1"], "current_version": "2"}
+
+        outdated = {"formulae": [entry("docker")], "casks": [entry("docker")]}
+        run = brew(outdated, {})
+        casks = ({"name": "docker", "hold": "the app is kept"},)
+        items = homebrew.census((), casks, run, lambda path: [], refresh=False)
+        holds = {item["kind"]: item["holds"] for item in items}
+        self.assertEqual(holds, {"formula": [], "cask": ["the app is kept"]})
+
     def test_a_failed_refresh_fails_the_channel(self):
         run = runner({("brew", "update"): (1, "", "fatal: unable to access")})
         with self.assertRaisesRegex(RuntimeError, "unable to access"):

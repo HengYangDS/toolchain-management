@@ -74,13 +74,12 @@ class Catalog:
     def entries(self, channel: str) -> tuple[dict, ...]:
         return self.tools[channel]
 
-    def resolve(self, ref: str) -> Path:
-        return resolve(ref, self.root)
-
 
 def config_path(environ: Mapping[str, str]) -> Path:
-    base = environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    return Path(base) / "toolchain-management" / "config.toml"
+    """The configuration file; a relative XDG_CONFIG_HOME is ignored, as XDG says."""
+    base = environ.get("XDG_CONFIG_HOME", "")
+    root = Path(base) if os.path.isabs(base) else Path.home() / ".config"
+    return root / "toolchain-management" / "config.toml"
 
 
 def locate(explicit: str | None, environ: Mapping[str, str]) -> Path:
@@ -93,6 +92,10 @@ def locate(explicit: str | None, environ: Mapping[str, str]) -> Path:
             config = tomllib.load(handle)
     except FileNotFoundError:
         raise CatalogError(f"no catalog: pass --catalog or set catalog in {path}") from None
+    except tomllib.TOMLDecodeError as error:
+        raise CatalogError(f"{path}: {error}") from None
+    except OSError as error:
+        raise CatalogError(f"{path}: {error.strerror or error}") from None
     unknown = set(config) - CONFIG_KEYS
     if unknown:
         raise CatalogError(f"{path}: unknown key(s): {', '.join(sorted(unknown))}")
@@ -115,7 +118,7 @@ def _read(path: Path) -> dict:
     except tomllib.TOMLDecodeError as error:
         raise CatalogError(f"{path.name}: {error}") from None
     except OSError as error:
-        raise CatalogError(f"{path.name}: {error.strerror or error}") from None
+        raise CatalogError(f"{path}: {error.strerror or error}") from None
 
 
 def check_tools(raw: object, root: Path) -> dict[str, tuple[dict, ...]]:
@@ -216,8 +219,10 @@ def check_policy(raw: dict) -> Policy:
         raise CatalogError("policy.toml: age.source must name a mise setting, as mise:<setting>")
     execution = _table(raw, "execution", {"actors"})
     actors = execution.get("actors", [])
-    if not isinstance(actors, list) or not all(isinstance(a, str) and a for a in actors):
-        raise CatalogError("policy.toml: execution.actors must be a list of non-empty strings")
+    if not isinstance(actors, list) or not all(
+        isinstance(a, str) and a and "\n" not in a for a in actors
+    ):
+        raise CatalogError("policy.toml: execution.actors must be a list of one-line strings")
     unmanaged = raw.get("unmanaged", [])
     if not isinstance(unmanaged, list):
         raise CatalogError("policy.toml: unmanaged must be a list of tables")

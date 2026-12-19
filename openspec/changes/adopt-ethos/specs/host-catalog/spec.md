@@ -29,8 +29,9 @@ those declarations and from what the package managers report at run time.
 
 A command SHALL read the catalog named by `--catalog <dir>`; without that option it SHALL read
 the directory named by `catalog` in `$XDG_CONFIG_HOME/toolchain-management/config.toml`
-(`~/.config/toolchain-management/config.toml` when `XDG_CONFIG_HOME` is unset), where `~/`
-expands to the home directory.
+(`~/.config/toolchain-management/config.toml` when `XDG_CONFIG_HOME` is unset or relative),
+where `~/` expands to the home directory. A configuration file that cannot be read or parsed SHALL
+be refused by its full path with exit 2.
 
 #### Scenario: No catalog is configured
 

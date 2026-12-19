@@ -48,6 +48,9 @@ manager's output format should touch one file.
 ### D2. The catalog is found from a flag or one configuration file
 
 `--catalog <dir>`, else `catalog` in `$XDG_CONFIG_HOME/toolchain-management/config.toml`.
+A relative `XDG_CONFIG_HOME` is ignored, as the XDG Base Directory specification says, so the
+catalog path is always absolute. A configuration file or catalog file that cannot be read or
+parsed is a catalog error, named by its full path, and the command exits 2.
 Alternatives: a path relative to the installed package, which a non-editable uv tool install
 does not have; an environment variable, which would be a second place to look.
 
@@ -79,13 +82,20 @@ entries.
 
 `toolchain export brewfile | brewfile-uv` prints the files; relative wheel references become
 absolute file URLs resolved against the catalog, so the Ruby helper that resolved them against
-the file's directory is retired. Alternative: keep generated copies tracked with a staleness
+the file's directory is retired. A `~/` reference becomes an absolute URL in the exporting
+user's home, where the old file expanded it when `brew bundle` read it; the export is therefore
+made on the host that reads it. Alternative: keep generated copies tracked with a staleness
 check. Rejected: a generated copy is a second source, and the root catalog does not admit it.
 
 ### D7. English output
 
 Reports are in English, the shared rule for command output. The daily audit relays the report
-when reconcile exits 1.
+when reconcile exits 1. The JSON names the catalog's directory under `catalog`, where the old
+script's said `manifest`; no consumer reads that key.
+
+The census reports a channel as unreadable when a command it needs fails. The old script went on
+when `uv tool dir` failed and lost every receipt pin; the census now fails the uv channel
+instead, so a pin is never silently missing.
 
 ### D8. Standard library only
 
@@ -116,7 +126,9 @@ The carriers follow `local-models`: a locked mise toolchain (Python, uv, Ruff, N
 ETHOS) with `bootstrap`, `check` and `fix`; `.config/checks/{ruff,pytest,coverage}/`; the static
 and behavior gates in `.ethos/profile.toml`; `.ethos/release.toml` naming the GitHub peer, with
 the remote renamed from `origin` to `github`. Prettier runs with `--prose-wrap preserve` and
-reads the root `.gitignore`, so `.prettierrc` and `.prettierignore` go.
+reads the root `.gitignore`, so `.prettierrc` and `.prettierignore` go. `openspec` comes from
+the host, as it does for `local-models` and `symphron`; pinning it in each adopter's mise
+toolchain is a fleet question for ETHOS, left out of this Change.
 
 ## Risks / Trade-offs
 

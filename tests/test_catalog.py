@@ -1,13 +1,16 @@
 """The catalog: discovery, validation of both files and reference resolution."""
 
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from support import POLICY, load, write_catalog
 
 from toolchain_management import catalog
 from toolchain_management.catalog import CatalogError
+from toolchain_management.requirements import file_refs
 
 REPOSITORY_CATALOG = Path(__file__).resolve().parents[1] / "catalog"
 
@@ -78,7 +81,7 @@ class Tools(unittest.TestCase):
             self.root,
             {"uv": [{"name": "x", "path": "vendor/a.whl", "with": ["d @ file://vendor/a.whl"]}]},
         )
-        self.assertEqual(loaded.resolve("vendor/a.whl"), self.root / "vendor" / "a.whl")
+        self.assertEqual(loaded.entries("uv")[0]["path"], "vendor/a.whl")
 
     def test_hold_is_accepted_on_the_census_channels(self):
         holds = {key: [{"name": "x", "hold": "why"}] for key in ("formulae", "casks", "npm", "uv")}
@@ -94,6 +97,9 @@ class Tools(unittest.TestCase):
         (self.root / "tools.toml").write_text("", encoding="utf-8")
         with self.assertRaisesRegex(CatalogError, "policy.toml"):
             catalog.load(self.root)
+        absent = self.root / "absent"
+        with self.assertRaisesRegex(CatalogError, f"^{absent}/tools.toml: "):
+            catalog.load(absent)
 
 
 class Policy(unittest.TestCase):
@@ -106,7 +112,8 @@ class Policy(unittest.TestCase):
             ({**POLICY, "preflight": {}}, "unknown key"),
             ({**POLICY, "age": {"source": "env:AGE"}}, "mise:<setting>"),
             ({**POLICY, "age": {"source": "mise:x", "default": "24h"}}, "age: unknown key"),
-            ({**POLICY, "execution": {"actors": [""]}}, "non-empty strings"),
+            ({**POLICY, "execution": {"actors": [""]}}, "one-line strings"),
+            ({**POLICY, "execution": {"actors": ["a\nb"]}}, "one-line strings"),
             ({**POLICY, "unmanaged": [{"source": "x"}]}, "source and owner"),
             ({**POLICY, "unmanaged": [{"source": "x", "owner": "y", "since": "z"}]}, "unknown key"),
             ({"execution": {"actors": []}}, "age.source"),
@@ -141,17 +148,33 @@ class Discovery(unittest.TestCase):
             config.write_text('catalog = "c"\nroot = "x"\n', encoding="utf-8")
             with self.assertRaisesRegex(CatalogError, "unknown key"):
                 catalog.locate(None, env)
+            config.write_text("catalog = [\n", encoding="utf-8")
+            with self.assertRaisesRegex(CatalogError, f"^{config}: "):
+                catalog.locate(None, env)
+            config.unlink()
+            config.mkdir()
+            with self.assertRaisesRegex(CatalogError, f"^{config}: "):
+                catalog.locate(None, env)
 
     def test_default_configuration_lives_under_the_home_config(self):
-        self.assertEqual(
-            catalog.config_path({}),
-            Path.home() / ".config" / "toolchain-management" / "config.toml",
-        )
+        default = Path.home() / ".config" / "toolchain-management" / "config.toml"
+        self.assertEqual(catalog.config_path({}), default)
+        self.assertEqual(catalog.config_path({"XDG_CONFIG_HOME": "relative"}), default)
 
 
 class RepositoryCatalog(unittest.TestCase):
     def test_the_host_catalog_loads(self):
-        loaded = catalog.load(REPOSITORY_CATALOG)
+        """The repository's catalog, with its `~/` references made in a scratch home."""
+        with (REPOSITORY_CATALOG / "tools.toml").open("rb") as handle:
+            uv = tomllib.load(handle)["uv"]
+        refs = [e["path"] for e in uv if "path" in e]
+        refs += [r for e in uv for w in e.get("with", []) for r in file_refs(w)]
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict("os.environ", {"HOME": home}):
+            for ref in (r for r in refs if r.startswith("~/")):
+                target = Path(home) / ref[2:]
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.touch() if target.suffix == ".whl" else target.mkdir(exist_ok=True)
+            loaded = catalog.load(REPOSITORY_CATALOG)
         self.assertTrue(loaded.entries("formula"))
         self.assertIn("host-supply-chain", loaded.policy.actors)
         names = [entry["name"] for entry in loaded.entries("uv")]

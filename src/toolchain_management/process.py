@@ -2,6 +2,7 @@
 
 import json
 import os
+import signal
 import subprocess
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
@@ -18,22 +19,30 @@ NO_PROMPT = {"GH_PROMPT_DISABLED": "1"}
 def run(
     cmd: Sequence[str], timeout: int = DEFAULT_TIMEOUT, env: Mapping[str, str] | None = None
 ) -> Result:
-    """Run one command; return its exit code, stdout and stderr, never raising for a failure."""
+    """Run one command; return its exit code, stdout and stderr, never raising for a failure.
+
+    The command runs in its own process group, so its deadline also ends what it started
+    (`brew update` starts git).
+    """
     try:
-        done = subprocess.run(
+        child = subprocess.Popen(
             list(cmd),
-            check=False,
             stdin=subprocess.DEVNULL,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=timeout,
             env={**os.environ, **(env or {})},
+            start_new_session=True,
         )
-    except subprocess.TimeoutExpired:
-        return 124, "", f"timed out after {timeout} s"
     except OSError as error:
         return 127, "", str(error)
-    return done.returncode, done.stdout, done.stderr
+    try:
+        out, err = child.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(child.pid, signal.SIGKILL)
+        child.communicate()
+        return 124, "", f"timed out after {timeout} s"
+    return child.returncode, out, err
 
 
 def fetch_json(url: str) -> object:

@@ -1,0 +1,131 @@
+# toolchain-command Specification
+
+## Purpose
+
+One command, `toolchain`, through which the owner and every agent read the state of this host's
+software: whether the catalog is valid, how the host differs from it, what may be upgraded and
+whether it has passed the release age, and the Brewfiles a rebuild needs. In this phase every
+verb reads; none installs, upgrades or removes software.
+
+## Requirements
+
+### Requirement: One command with read-only verbs
+
+The command SHALL offer the verbs `status`, `reconcile`, `census` and `export`. Each verb SHALL
+read the host and SHALL NOT install, upgrade, remove, pin or unpin software; the one change any
+verb makes is the census's refresh of Homebrew metadata under the host catalog's actor rule.
+
+#### Scenario: Listing the verbs
+
+- **WHEN** `toolchain --help` runs
+- **THEN** it lists exactly `status`, `reconcile`, `census` and `export`
+
+### Requirement: Output and exit codes are the same contract on every verb
+
+Every verb except `export` SHALL print a short English report, or with `--json` one JSON object
+holding the same result. The exit code SHALL be 1 when a channel could not be read, and for
+`reconcile` and `status` also when the host differs from the catalog; 2 for a usage error or a
+catalog that cannot be loaded; and 0 otherwise. Newer versions are the census's result, not a
+finding.
+
+#### Scenario: One channel cannot be read
+
+- **WHEN** one package manager fails or times out during `reconcile` or `census`
+- **THEN** that channel reports its error, every other channel is still read and reported, and the
+  command exits 1
+
+### Requirement: Reconcile compares the catalog with the installed host
+
+`toolchain reconcile [--channel C]...` SHALL report, for each of the channels tap, formula, cask,
+mas, go, npm, uv, pnpm and mise, the number declared and installed, the entries declared but not
+installed, the entries installed but not declared, and the declared entries that differ.
+
+#### Scenario: The host agrees
+
+- **WHEN** every channel holds exactly what the catalog declares
+- **THEN** reconcile reports every channel as agreeing and exits 0
+
+### Requirement: Each channel defines what differs
+
+For formulae only those installed on request SHALL count as installed but undeclared. For uv a
+difference SHALL be any change of the main requirement, its extras, its version pin, its source
+path or its `with` requirements, read from the tool's receipt. For mise a difference SHALL be an
+installed or requested version other than the declared one. The npm channel's own `npm` package
+is its runtime and SHALL NOT be compared.
+
+#### Scenario: A uv tool was reinstalled with another extra
+
+- **WHEN** a uv tool's receipt lists extras the catalog entry does not declare
+- **THEN** reconcile reports the entry under the uv channel's differences with the declared and the
+  installed requirement, and exits 1
+
+#### Scenario: A dependency installed by Homebrew
+
+- **WHEN** a formula is installed only as another formula's dependency and the catalog does not
+  declare it
+- **THEN** reconcile does not report it
+
+### Requirement: Census judges each upgrade against the release age
+
+`toolchain census [--channel homebrew|uv|npm]...` SHALL list each newer version the channel's
+package manager reports, with the installed and newest versions, the newest version's publish
+time, whether the change is a major one, `age_ok`, and its holds. The release age SHALL be read
+on each run from the source `policy.toml` names. `age_ok` SHALL be true when the publish time is
+at least the release age ago, false when it is younger, and null when the publish time could not
+be read.
+
+#### Scenario: A formula published an hour ago
+
+- **WHEN** the release age is 24 hours and a formula's newest commit reached its tap an hour ago
+- **THEN** census lists it with `age_ok` false
+
+#### Scenario: The registry cannot be reached
+
+- **WHEN** the publish time of a candidate cannot be read
+- **THEN** census lists it with `age_ok` null and a note naming why, and does not count it as ready
+
+### Requirement: Publish times come from each channel's origin
+
+A Homebrew publish time SHALL be the time the newest commit to the formula or cask file reached
+its tap: the merge time of its pull request, else the commit time. A uv publish time SHALL be the
+PyPI upload time, and an npm one the registry time, of the newest version.
+
+#### Scenario: A commit merged a day after it was written
+
+- **WHEN** a formula's newest commit was authored yesterday and its pull request merged today
+- **THEN** the census takes today's merge time as the publish time
+
+### Requirement: Holds come from the package manager and the catalog
+
+A candidate's holds SHALL include a Homebrew pin with its version, an exact `==` pin in a uv
+tool's receipt, the reason of a catalog entry's `hold`, and, for the npm channel's own `npm`
+package, that it is the channel's runtime and moves with its installer.
+
+#### Scenario: A pinned formula with a reason
+
+- **WHEN** a formula is pinned in Homebrew and its catalog entry has `hold = "<reason>"`
+- **THEN** census lists the formula with both the pin and the reason as holds
+
+### Requirement: Export prints the Brewfiles from the catalog
+
+`toolchain export brewfile` SHALL print a Brewfile for the taps, formulae, casks, App Store apps,
+Go tools and npm globals, and `toolchain export brewfile-uv` one for the uv tools, both on
+standard output, in catalog order, with each entry's options and comments. Local file references
+SHALL be printed as absolute `file://` URLs resolved against the catalog.
+
+#### Scenario: Rebuilding the uv tools on a fresh host
+
+- **WHEN** `toolchain export brewfile-uv` is saved to a file and read by `brew bundle`
+- **THEN** each uv line names the same requirement, extras, pin and `with` requirements as the
+  catalog, and a local wheel by its absolute file URL
+
+### Requirement: Status summarizes the host in one read
+
+`toolchain status` SHALL report whether the catalog loaded, the count of entries per channel, a
+reconcile summary naming every channel that differs, and every unmanaged source with its owner.
+It SHALL exit 0 when every channel agrees, and 1 when a channel differs or cannot be read.
+
+#### Scenario: One channel differs
+
+- **WHEN** one channel has an undeclared entry
+- **THEN** status names that channel, lists the unmanaged sources, and exits 1

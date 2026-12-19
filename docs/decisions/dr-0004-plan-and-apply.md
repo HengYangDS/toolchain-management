@@ -32,14 +32,24 @@ that replaying a receipt without its options loses the receipt's index and link 
   Acknowledgements are named on the command line (`--ack in-use|proof-bound|coordinate|age`), the
   age acknowledgement needs the owner's words (`--owner-words`), and all are recorded in the
   receipt.
-- A uv upgrade resolves the new closure with `uv pip compile` from the previous freeze, moving
-  only the named tool, its `moves_with` packages and `--package` names, and installs with the
-  pins as constraints. A uv rollback replays the saved receipt with its constraints, overrides,
-  interpreter and options; a receipt that pins neither its requirement nor its closure cannot be
-  restored byte for byte and the plan says so.
+- A uv upgrade resolves the new closure by compiling the pinned requirements with the previous
+  freeze, moving only the named tool, its `moves_with` packages and `--package` names, and
+  installs with the pins as constraints. A uv rollback replays the saved receipt with its
+  constraints, overrides, interpreter and options; a receipt without constraints cannot be
+  restored byte for byte and the plan says so. A mise rollback of a `latest` entry asks for the
+  saved version, because asking for `latest` again would resolve the new latest.
 - Apply never rolls back by itself: a failed command, a failed verify or a failed check ends the
   run and names the rollback plan. Apply prints the catalog follow-up and does not write the
   repository.
+
+## Alternatives Rejected
+
+- A rollback that installs the recorded old version without replaying the receipt: it restores
+  the version but not the extras, overrides, interpreter or options the receipt recorded.
+- Keeping only a receipt's versions instead of its before files: without the files, neither a
+  byte-for-byte comparison nor a faithful replay is possible.
+- Applying the upgrade unattended once the census passes the age: the owner keeps that decision,
+  as DR-0003 records.
 
 ## Consequences and Boundary
 

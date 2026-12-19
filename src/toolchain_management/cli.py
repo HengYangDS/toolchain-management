@@ -1,4 +1,4 @@
-"""`toolchain`: read the host's software against its catalog."""
+"""`toolchain`: read the host's software against its catalog, plan changes and apply them."""
 
 import argparse
 import json
@@ -7,17 +7,30 @@ import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from toolchain_management import brewfile, catalog, census, process, reconcile, status
+from toolchain_management import (
+    apply as applying,
+)
+from toolchain_management import (
+    brewfile,
+    catalog,
+    census,
+    gates,
+    process,
+    reconcile,
+    status,
+)
+from toolchain_management import plan as planning
 
 USAGE_ERROR = 2
 
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(
-        prog="toolchain", description="Read the host's software against its catalog."
+        prog="toolchain",
+        description="Read, plan and apply the host's software against its catalog.",
     )
     verbs = root.add_subparsers(
-        dest="verb", required=True, metavar="{status,reconcile,census,export}"
+        dest="verb", required=True, metavar="{status,reconcile,census,export,plan,apply}"
     )
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--catalog", help="the catalog directory; default: the configuration file")
@@ -31,6 +44,23 @@ def parser() -> argparse.ArgumentParser:
     cen.add_argument("--actor", help="refresh Homebrew metadata as this declared actor")
     exp = verbs.add_parser("export", parents=[common], help="print a Brewfile from the catalog")
     exp.add_argument("file", choices=("brewfile", "brewfile-uv"))
+    p = verbs.add_parser(
+        "plan", parents=[report], help="plan upgrades or a rollback; changes nothing"
+    )
+    requests = p.add_subparsers(dest="request", required=True, metavar="{upgrade,rollback}")
+    up = requests.add_parser(
+        "upgrade", parents=[report], help="upgrade named tools or all outdated"
+    )
+    up.add_argument("targets", nargs="*", metavar="channel:name")
+    up.add_argument("--package", action="append", default=[], help="also move this uv package")
+    rb = requests.add_parser("rollback", parents=[report], help="plan the undo of a receipt")
+    rb.add_argument("receipt", help="receipt id under <state_dir>/receipts/")
+    ap = verbs.add_parser("apply", parents=[report], help="run a plan after its gates pass")
+    ap.add_argument("plan", help="plan file, digest or digest prefix")
+    ap.add_argument("--expect-digest", required=True, help="the digest the owner was shown")
+    ap.add_argument("--actor", required=True, help="a declared actor from execution.actors")
+    ap.add_argument("--ack", action="append", default=[], choices=gates.ACKABLE)
+    ap.add_argument("--owner-words", default="", help="the owner's words when acknowledging age")
     return root
 
 
@@ -87,7 +117,60 @@ def run_export(loaded: catalog.Catalog, args: argparse.Namespace) -> int:
     return 0
 
 
+def _plan_env(loaded: catalog.Catalog) -> planning.Env:
+    state = planning.state_dir(loaded.policy)
+    try:
+        age = census.read_age(loaded.policy.age_source, process.run)
+    except (RuntimeError, ValueError) as error:
+        raise planning.PlanError(f"cannot read the release age: {error}") from error
+    return planning.Env(
+        catalog=loaded,
+        state_dir=state,
+        run=process.run,
+        fetch=process.fetch_json,
+        post=process.post_json,
+        gh=process.gh_json,
+        now=datetime.now(UTC),
+        age_hours=age,
+    )
+
+
+def run_plan(loaded: catalog.Catalog, args: argparse.Namespace) -> int:
+    try:
+        env = _plan_env(loaded)
+        if args.request == "upgrade":
+            request = {
+                "kind": "upgrade",
+                "targets": list(args.targets),
+                "packages": list(args.package),
+            }
+        else:
+            request = {"kind": "rollback", "receipt": args.receipt}
+        result = planning.build(env, request)
+        path = planning.write(env, result)
+    except (planning.PlanError, RuntimeError, OSError) as error:
+        print(f"cannot plan: {error}", file=sys.stderr)
+        return USAGE_ERROR
+    emit(result, planning.report(result, path), args.json)
+    return 0
+
+
+def run_apply(loaded: catalog.Catalog, args: argparse.Namespace) -> int:
+    try:
+        env = _plan_env(loaded)
+        result = applying.run(
+            env, args.plan, args.expect_digest, args.actor, frozenset(args.ack), args.owner_words
+        )
+    except (planning.PlanError, applying.ApplyError, RuntimeError, OSError) as error:
+        print(f"cannot apply: {error}", file=sys.stderr)
+        return USAGE_ERROR
+    emit(result, applying.report(result), args.json)
+    return 0 if result["status"] == "ok" else 1
+
+
 VERBS = {
+    "plan": run_plan,
+    "apply": run_apply,
     "status": run_status,
     "reconcile": run_reconcile,
     "census": run_census,

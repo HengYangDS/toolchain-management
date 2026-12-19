@@ -2,7 +2,8 @@
 
 This host's user-level software, declared once and compared with what is installed. The repository
 holds the declaration, the `toolchain` command that reads it against the host, and the decisions
-behind both. In this phase the command only reads; it changes no software.
+behind both. The read verbs change nothing; `plan` and `apply` change uv, npm and mise software
+only after a shown plan and an explicit yes.
 
 ## Layout
 
@@ -22,6 +23,8 @@ toolchain status
 toolchain reconcile [--channel <channel>]
 toolchain census [--channel homebrew|uv|npm] [--actor <actor>]
 toolchain export brewfile|brewfile-uv
+toolchain plan upgrade [channel:name ...] [--package <name>]... | plan rollback <receipt>
+toolchain apply <plan> --expect-digest <digest> --actor <actor> [--ack <gate>]... [--owner-words "<text>"]
 ```
 
 - `status` shows the catalog's counts, which channels differ from the host, and the owners of
@@ -31,9 +34,17 @@ toolchain export brewfile|brewfile-uv
 - `census` lists newer versions with their age against the declared release age and the reasons
   they are held.
 - `export` prints a Brewfile for `brew bundle`, with local wheels as absolute file URLs.
+- `plan` observes uv, npm and mise and writes the actions, closure changes and digest of an
+  upgrade or a rollback to `~/.local/state/toolchain-management/plans/`; it changes nothing.
+- `apply` runs a plan only when its digest still matches a fresh observation, the gates pass and
+  `--expect-digest` names the plan the owner said yes to. It saves a receipt with the before
+  state under `~/.local/state/toolchain-management/receipts/`, verifies each action, runs the
+  declared checks and never rolls back by itself; `plan rollback <receipt>` prepares the undo.
 
-`--json` gives JSON. Exit 0: nothing to report. Exit 1: the host differs or a channel could not be
-read. Exit 2: a usage error or a catalog that cannot be loaded. The command finds the catalog from
+`--json` gives JSON. Exit 0: nothing to report, or every action and check passed. Exit 1: the
+host differs, a channel could not be read, or apply was refused, stale, failed or a check
+failed. Exit 2: a usage error, a catalog that cannot be loaded, or a plan that cannot be
+resolved. The command finds the catalog from
 `--catalog`, else from `catalog = "<dir>"` in `~/.config/toolchain-management/config.toml`.
 
 The command is installed as a uv tool from this checkout, and declared in the catalog like any

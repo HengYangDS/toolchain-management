@@ -37,10 +37,27 @@ FIELDS: dict[str, dict[str, type]] = {
     "casks": {"name": str, "desc": str, "note": str, "hold": str, "trusted": bool, "args": dict},
     "mas": {"name": str, "id": int},
     "go": {"name": str},
-    "npm": {"name": str, "desc": str, "note": str, "hold": str},
-    "uv": {"name": str, "extras": list, "with": list, "spec": str, "path": str, "hold": str},
+    "npm": {
+        "name": str,
+        "desc": str,
+        "note": str,
+        "hold": str,
+        "follows": str,
+        "allow_scripts": bool,
+        "owner_exempt": bool,
+    },
+    "uv": {
+        "name": str,
+        "extras": list,
+        "with": list,
+        "spec": str,
+        "path": str,
+        "hold": str,
+        "moves_with": list,
+        "owner_exempt": bool,
+    },
     "pnpm": {"name": str},
-    "mise": {"name": str, "version": str},
+    "mise": {"name": str, "version": str, "owner_exempt": bool},
 }
 
 AGE_SOURCE = re.compile(r"mise:[A-Za-z0-9_.]+")
@@ -59,10 +76,35 @@ class Unmanaged:
 
 
 @dataclass(frozen=True)
+class Preflight:
+    """The host's admission readings a batch must pass before it changes anything."""
+
+    max_swap_used_gib: float
+    memory_pressure_level: int
+    host_admission_dir: str
+    proof_bound_tools: tuple[str, ...]
+    coordinate: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Check:
+    """A post-batch check: an HTTP health read or a set of files that must stay unchanged."""
+
+    kind: str
+    url: str = ""
+    paths: tuple[str, ...] = ()
+    when: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Policy:
     age_source: str
     actors: tuple[str, ...]
     unmanaged: tuple[Unmanaged, ...]
+    advisories: tuple[str, ...] = ()
+    state_dir: str = ""
+    preflight: Preflight | None = None
+    checks: tuple[Check, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -140,7 +182,24 @@ def check_tools(raw: object, root: Path) -> dict[str, tuple[dict, ...]]:
                 raise CatalogError(f"tools.toml: duplicate name {name!r} in {key}")
             seen.add(name)
         result[channel] = tuple(dict(entry) for entry in entries)
+    for channel, entries in result.items():
+        for entry in entries:
+            if "follows" in entry:
+                _check_follows(channel, entry, result)
     return result
+
+
+def _check_follows(channel: str, entry: dict, parsed: dict[str, tuple[dict, ...]]) -> None:
+    target = entry["follows"]
+    other, _, name = target.partition(":")
+    if other not in CHANNELS or not name:
+        raise CatalogError(
+            f"tools.toml: {channel} {entry['name']}: follows must be <channel>:<name>"
+        )
+    if not any(item["name"] == name for item in parsed[other]):
+        raise CatalogError(
+            f"tools.toml: {channel} {entry['name']}: follows {target}, which is not declared"
+        )
 
 
 def _check_entry(key: str, entry: object, root: Path) -> str:
@@ -172,6 +231,8 @@ def _check_entry(key: str, entry: object, root: Path) -> str:
         _check_cask_args(where, entry["args"])
     if key == "uv":
         _check_uv(where, entry, root)
+    if "moves_with" in entry and not all(isinstance(v, str) and v for v in entry["moves_with"]):
+        raise CatalogError(f"{where}: moves_with must be a list of non-empty strings")
     return name
 
 
@@ -210,23 +271,107 @@ def _check_uv(where: str, entry: dict, root: Path) -> None:
 
 def check_policy(raw: dict) -> Policy:
     """Check the parsed policy.toml."""
-    unknown = set(raw) - {"age", "execution", "unmanaged"}
+    unknown = set(raw) - {"age", "execution", "unmanaged", "preflight", "checks"}
     if unknown:
         raise CatalogError(f"policy.toml: unknown key(s): {', '.join(sorted(unknown))}")
-    age = _table(raw, "age", {"source"})
+    age = _table(raw, "age", {"source", "advisories"})
     source = age.get("source")
     if not isinstance(source, str) or not AGE_SOURCE.fullmatch(source):
         raise CatalogError("policy.toml: age.source must name a mise setting, as mise:<setting>")
-    execution = _table(raw, "execution", {"actors"})
+    advisories = age.get("advisories", [])
+    if not isinstance(advisories, list) or not all(a in ADVISORY_SOURCES for a in advisories):
+        raise CatalogError(
+            f"policy.toml: age.advisories must list sources among {sorted(ADVISORY_SOURCES)}"
+        )
+    execution = _table(raw, "execution", {"actors", "state_dir"})
     actors = execution.get("actors", [])
     if not isinstance(actors, list) or not all(
         isinstance(a, str) and a and "\n" not in a for a in actors
     ):
         raise CatalogError("policy.toml: execution.actors must be a list of one-line strings")
+    state_dir = execution.get("state_dir", "")
+    if not isinstance(state_dir, str) or (state_dir and "\n" in state_dir):
+        raise CatalogError("policy.toml: execution.state_dir must be one line")
     unmanaged = raw.get("unmanaged", [])
     if not isinstance(unmanaged, list):
         raise CatalogError("policy.toml: unmanaged must be a list of tables")
-    return Policy(source, tuple(actors), tuple(_unmanaged(item) for item in unmanaged))
+    checks = raw.get("checks", [])
+    if not isinstance(checks, list):
+        raise CatalogError("policy.toml: checks must be an array of tables")
+    return Policy(
+        source,
+        tuple(actors),
+        tuple(_unmanaged(item) for item in unmanaged),
+        tuple(advisories),
+        state_dir,
+        _preflight(raw) if "preflight" in raw else None,
+        tuple(_check(item) for item in checks),
+    )
+
+
+ADVISORY_SOURCES = {"osv"}
+PREFLIGHT_KEYS = (
+    "max_swap_used_gib",
+    "memory_pressure_level",
+    "host_admission_dir",
+    "proof_bound_tools",
+    "coordinate",
+)
+
+
+def _preflight(raw: dict) -> Preflight:
+    table = _table(raw, "preflight", set(PREFLIGHT_KEYS))
+    missing = [key for key in PREFLIGHT_KEYS if key not in table]
+    if missing:
+        raise CatalogError(f"policy.toml: preflight is missing {', '.join(missing)}")
+    limit = table["max_swap_used_gib"]
+    if isinstance(limit, bool) or not isinstance(limit, int | float) or limit <= 0:
+        raise CatalogError("policy.toml: preflight.max_swap_used_gib must be a positive number")
+    level = table["memory_pressure_level"]
+    if isinstance(level, bool) or not isinstance(level, int):
+        raise CatalogError("policy.toml: preflight.memory_pressure_level must be an integer")
+    directory = table["host_admission_dir"]
+    if not isinstance(directory, str) or not directory or "\n" in directory:
+        raise CatalogError("policy.toml: preflight.host_admission_dir must be one line")
+    lists = {}
+    for key in ("proof_bound_tools", "coordinate"):
+        value = table[key]
+        if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
+            raise CatalogError(f"policy.toml: preflight.{key} must be a list of tool keys")
+        lists[key] = tuple(value)
+    return Preflight(limit, level, directory, lists["proof_bound_tools"], lists["coordinate"])
+
+
+def _check(item: object) -> Check:
+    if not isinstance(item, dict):
+        raise CatalogError("policy.toml: checks entries must be tables")
+    unknown = set(item) - {"kind", "url", "paths", "when"}
+    if unknown:
+        raise CatalogError(f"policy.toml: checks: unknown key(s): {', '.join(sorted(unknown))}")
+    kind = item.get("kind")
+    when = item.get("when")
+    if not isinstance(when, list) or not when or not all(isinstance(w, str) and w for w in when):
+        raise CatalogError("policy.toml: checks: when must be a non-empty list of tool patterns")
+    if kind == "http":
+        url = item.get("url")
+        if (
+            not isinstance(url, str)
+            or not url.startswith(("http://", "https://"))
+            or "paths" in item
+        ):
+            raise CatalogError("policy.toml: checks: http needs a url and no paths")
+        return Check(kind, url=url, when=tuple(when))
+    if kind == "unchanged":
+        paths = item.get("paths")
+        if (
+            not isinstance(paths, list)
+            or not paths
+            or not all(isinstance(p, str) and p for p in paths)
+            or "url" in item
+        ):
+            raise CatalogError("policy.toml: checks: unchanged needs paths and no url")
+        return Check(kind, paths=tuple(paths), when=tuple(when))
+    raise CatalogError("policy.toml: checks: kind must be http or unchanged")
 
 
 def _table(raw: dict, key: str, allowed: set[str]) -> dict:

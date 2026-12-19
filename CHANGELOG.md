@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - `hold` on formula, cask, npm and uv entries: the reason the census gives for a version kept
   back.
 - ETHOS governance, with the locked mise toolchain and the `bootstrap`, `check` and `fix` tasks.
+- `toolchain plan upgrade|rollback` and `toolchain apply`: plan, digest-bound apply, gates, receipts
+  with the before state, per-action verification, post-batch checks and catalog follow-up for uv
+  tools, npm globals and mise global tools. `apply` never rolls back by itself.
+- `catalog/policy.toml` accepts `age.advisories`, `execution.state_dir`, `[preflight]` and
+  `[[checks]]`; `tools.toml` accepts `owner_exempt`, `moves_with` on uv, and `follows` and
+  `allow_scripts` on npm entries.
 
 ### Changed
 

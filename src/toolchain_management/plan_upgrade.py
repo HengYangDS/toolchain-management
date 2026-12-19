@@ -1,0 +1,333 @@
+"""Upgrade planners for `toolchain plan`: uv, npm and mise observations and actions."""
+
+import tomllib
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from toolchain_management import advisories
+from toolchain_management.channels import mise, npm, uv
+from toolchain_management.plan import COMPILE_TIMEOUT, SUPPORTED, Env, PlanError, parse_target, sha
+from toolchain_management.process import Fetcher
+from toolchain_management.requirements import normalize_name, requirement_text
+
+
+def _upgrade(env: Env, request: dict, work: Path, observations: dict, actions: list[dict]) -> None:
+    targets = request.get("targets", [])
+    packages = request.get("packages", [])
+    wanted: dict[str, list[str] | None] = {
+        channel: None if env.catalog.entries(channel) else [] for channel in SUPPORTED
+    }
+    if targets:
+        wanted = {channel: [] for channel in SUPPORTED}
+        for text in targets:
+            channel, name = parse_target(text)
+            wanted[channel].append(name)  # type: ignore[union-attr]
+    if packages and not (targets and wanted["uv"]):
+        raise PlanError("--package needs an explicit uv target")
+    # None means every outdated declared tool; [] means none.
+    if wanted["uv"] != []:
+        _plan_uv(env, wanted["uv"], packages, work, observations, actions)
+    if wanted["npm"] != []:
+        _plan_npm(env, wanted["npm"], observations, actions)
+    if wanted["mise"] != []:
+        _plan_mise(env, wanted["mise"], observations, actions)
+
+
+def _publish(
+    reader: Callable[..., str], fetch: Fetcher, *args: str
+) -> tuple[str | None, str | None]:
+    try:
+        return reader(fetch, *args), None
+    except Exception as error:  # noqa: BLE001 -- an unread time leaves the age unknown, never a pass
+        return None, f"publish time not read: {error}"
+
+
+def _age_ok(published: str | None, now: datetime, age_hours: int) -> bool | None:
+    if not published:
+        return None
+    return now - datetime.fromisoformat(published) >= timedelta(hours=age_hours)
+
+
+def _advisories(
+    env: Env, channel: str, name: str, version: str, published: str | None
+) -> tuple[list[str], str | None]:
+    """Advisories for a target that does not pass the age; none are queried otherwise."""
+    if "osv" not in env.catalog.policy.advisories:
+        return [], None
+    if _age_ok(published, env.now, env.age_hours) is True:
+        return [], None
+    try:
+        return advisories.query(channel, name, version, env.post), None
+    except Exception as error:  # noqa: BLE001 -- a failed query names no advisory
+        return [], f"advisory query failed: {error}"
+
+
+def _notes(publish_note: str | None, advisory_note: str | None, extra: list[str]) -> list[str]:
+    return [text for text in (publish_note, advisory_note, *extra) if text]
+
+
+def _plan_uv(
+    env: Env,
+    names: list[str] | None,
+    packages: list[str],
+    work: Path,
+    observations: dict,
+    actions: list[dict],
+) -> None:
+    entries = {normalize_name(e["name"]): e for e in env.catalog.entries("uv")}
+    folder = uv.tool_dir(env.run)
+    listing = uv.installed(env.run)
+    outdated = uv.outdated(env.run)
+    by_key = {normalize_name(n): (n, v) for n, v in listing.items()}
+    latest_by_key = {normalize_name(n): v for n, v in outdated.items()}
+    if names is None:
+        names = sorted(by_key[key][0] for key in latest_by_key if key in entries)
+    window = f"{env.age_hours}h"
+    seen: set[str] = set()
+    for raw in names:
+        key = normalize_name(raw)
+        if key in seen:
+            continue
+        seen.add(key)
+        entry = entries.get(key)
+        if entry is None:
+            raise PlanError(f"uv:{raw} is not declared in the catalog")
+        if entry.get("path"):
+            raise PlanError(f"uv:{raw} is installed from a local path; nothing newer to plan")
+        if key not in by_key:
+            raise PlanError(f"uv:{raw} is declared but not installed")
+        installed_name, installed = by_key[key]
+        latest = latest_by_key.get(key)
+        moved = bool(latest) and latest != installed
+        if not moved and not packages:
+            continue
+        target = latest if moved else installed
+        receipt_file = uv.receipt_path(folder, installed_name)
+        if not receipt_file.is_file():
+            raise PlanError(f"uv:{raw} has no uv-receipt.toml")
+        text = receipt_file.read_text(encoding="utf-8")
+        receipt = tomllib.loads(text)
+        tool = receipt.get("tool", {})
+        options = tool.get("options", {})
+        python = uv.tool_python(folder, installed_name)
+        frozen = uv.freeze(env.run, python)
+        mapping = uv.pins_map(frozen)
+        moving = [key] if moved else []
+        moving += [
+            normalize_name(p) for p in entry.get("moves_with", []) if normalize_name(p) in mapping
+        ]
+        for package in packages:
+            pkg = normalize_name(package)
+            if pkg not in mapping:
+                raise PlanError(f"uv:{raw} has no package {package} in its environment")
+            if pkg not in moving:
+                moving.append(pkg)
+        requirements = tool.get("requirements", [])
+        main_at = next(
+            (i for i, r in enumerate(requirements) if normalize_name(r.get("name", "")) == key), 0
+        )
+        texts = [requirement_text(r) for r in requirements]
+        main = uv.main_requirement(installed_name, entry, target) if moved else texts[main_at]
+        texts[main_at] = main
+        work.mkdir(parents=True, exist_ok=True)
+        req_in = work / f"uv-{installed_name}-requirements.in"
+        pins_out = work / f"uv-{installed_name}-pins.txt"
+        overrides_out = work / f"uv-{installed_name}-overrides.txt"
+        req_in.write_text("\n".join(texts) + "\n", encoding="utf-8")
+        pins_out.write_text("\n".join(frozen) + "\n", encoding="utf-8")
+        overrides = tool.get("overrides")
+        if overrides:
+            overrides_out.write_text(
+                "\n".join(uv.constraint_lines(overrides)) + "\n", encoding="utf-8"
+            )
+        compile_cmd = uv.compile_command(
+            str(req_in),
+            str(pins_out),
+            moving,
+            python,
+            options,
+            window,
+            str(overrides_out) if overrides else None,
+        )
+        code, out, err = env.run(compile_cmd, COMPILE_TIMEOUT, None)
+        if code:
+            raise PlanError(
+                f"uv pip compile for {installed_name} failed: {err.strip() or out.strip() or code}"
+            )
+        pins = uv.parse_pins(pins_out.read_text(encoding="utf-8"))
+        new_map = uv.pins_map(pins)
+        if new_map.get(key) != f"{key}=={target}":
+            raise PlanError(
+                f"uv pip compile for {installed_name} resolved {new_map.get(key)}, "
+                f"not {key}=={target}"
+            )
+        closure = [
+            {"name": n, "from": _version(mapping.get(n)), "to": _version(new_map.get(n))}
+            for n in sorted(set(mapping) | set(new_map))
+            if mapping.get(n) != new_map.get(n)
+        ]
+        published, publish_note = _publish(uv.pypi_upload_time, env.fetch, installed_name, target)
+        advisory_ids, advisory_note = _advisories(env, "uv", installed_name, target, published)
+        extra = []
+        if not moved:
+            extra.append("moves only the named packages; the tool stays at " + str(installed))
+        command = uv.upgrade_command(
+            tool,
+            options,
+            installed_name,
+            main,
+            str(pins_out),
+            str(overrides_out) if overrides else None,
+            window,
+        )
+        action = {
+            "channel": "uv",
+            "kind": "upgrade",
+            "key": f"uv:{installed_name}",
+            "name": installed_name,
+            "from": installed,
+            "to": target,
+            "published": published,
+            "advisories": advisory_ids,
+            "exempt": bool(entry.get("owner_exempt")),
+            "closure": closure,
+            "command": command,
+            "verify": {
+                "installed": target,
+                "requirement": main,
+                "pins_sha256": sha("\n".join(pins)),
+                "name": installed_name,
+                "folder": str(folder),
+            },
+            "in_use_paths": [str(folder / installed_name)],
+            "before": {
+                "files": {
+                    f"uv/{installed_name}/uv-receipt.toml": text,
+                    f"uv/{installed_name}/freeze.txt": "\n".join(frozen) + "\n",
+                },
+                "state": {"installed": installed},
+            },
+            "notes": _notes(publish_note, advisory_note, extra),
+        }
+        actions.append(action)
+
+
+def _version(line: str | None) -> str | None:
+    if line is None:
+        return None
+    return line.split("==", 1)[1] if "==" in line else line
+
+
+def _plan_npm(env: Env, names: list[str] | None, observations: dict, actions: list[dict]) -> None:
+    executable = npm.executable(env.catalog.entries("mise"), env.run)
+    outdated = npm.outdated(executable, env.run)
+    installed = npm.installed(executable, env.run)
+    prefix = npm.prefix(executable, env.run)
+    entries = {e["name"]: e for e in env.catalog.entries("npm")}
+    observations["npm"] = {"executable": executable, "prefix": prefix, "installed": installed}
+    if names is None:
+        names = sorted(n for n in outdated if n in entries)
+    seen: set[str] = set()
+    for raw in names:
+        if raw in seen:
+            continue
+        seen.add(raw)
+        entry = entries.get(raw)
+        if entry is None:
+            raise PlanError(f"npm:{raw} is not declared in the catalog")
+        record = outdated.get(raw)
+        if not record or not record.get("latest"):
+            continue
+        target = str(record["latest"])
+        frm = record.get("current") or installed.get(raw)
+        if not frm or frm == target:
+            continue
+        published, publish_note = _publish(npm.publish_time, env.fetch, raw, target)
+        advisory_ids, advisory_note = _advisories(env, "npm", raw, target, published)
+        actions.append(
+            {
+                "channel": "npm",
+                "kind": "upgrade",
+                "key": f"npm:{raw}",
+                "name": raw,
+                "from": frm,
+                "to": target,
+                "published": published,
+                "advisories": advisory_ids,
+                "exempt": bool(entry.get("owner_exempt")),
+                "closure": [{"name": raw, "from": frm, "to": target}],
+                "command": npm.management_command(
+                    executable, raw, target, bool(entry.get("allow_scripts"))
+                ),
+                "verify": {"installed": target, "name": raw},
+                "in_use_paths": npm.tool_paths(prefix, raw),
+                "before": {"files": {}, "state": {"installed": frm}},
+                "notes": _notes(publish_note, advisory_note, []),
+            }
+        )
+
+
+def _plan_mise(env: Env, names: list[str] | None, observations: dict, actions: list[dict]) -> None:
+    entries = {e["name"]: e for e in env.catalog.entries("mise")}
+    table = mise.rows(env.run)
+    excluded = mise.excludes(env.run)
+    config = mise.global_config(env.run)
+    config_text = config.read_text(encoding="utf-8") if config.is_file() else ""
+    if names is None:
+        names = sorted(entries)
+    seen: set[str] = set()
+    for raw in names:
+        if raw in seen:
+            continue
+        seen.add(raw)
+        entry = entries.get(raw)
+        if entry is None:
+            raise PlanError(f"mise:{raw} is not declared in the catalog")
+        rows = [row for row in table.get(raw, []) if row.get("installed", True)]
+        if not rows:
+            raise PlanError(f"mise:{raw} is declared but not installed")
+        row = rows[0]
+        installed = str(row.get("version"))
+        requested = str(row.get("requested_version"))
+        target = mise.latest(raw, env.run)
+        if target == installed:
+            continue
+        want = "latest" if entry["version"] == "latest" else target
+        published, publish_note = _publish(
+            lambda fetch, n, v: mise.publish_time(fetch, env.gh, n, v), env.fetch, raw, target
+        )
+        advisory_ids, advisory_note = _advisories(env, "mise", raw, target, published)
+        if raw.startswith("npm:"):
+            advisory_ids, advisory_note = _advisories(
+                env, "npm", raw.removeprefix("npm:"), target, published
+            )
+        install_path = row.get("install_path")
+        actions.append(
+            {
+                "channel": "mise",
+                "kind": "upgrade",
+                "key": f"mise:{raw}",
+                "name": raw,
+                "from": installed,
+                "to": target,
+                "requested": want,
+                "published": published,
+                "advisories": advisory_ids,
+                "exempt": bool(entry.get("owner_exempt")) or raw in excluded,
+                "closure": [{"name": raw, "from": installed, "to": target}],
+                "command": mise.use_command(raw, want),
+                "verify": {"installed": target, "requested": want, "name": raw},
+                "in_use_paths": [str(install_path)] if install_path else [],
+                "before": {
+                    "files": {"mise/config.toml": config_text},
+                    "state": {"installed": installed, "requested": requested},
+                },
+                "catalog_followup": (
+                    {"file": "catalog/tools.toml", "key": f"mise:{raw}", "version": target}
+                    if entry["version"] != "latest" and entry["version"] != target
+                    else None
+                ),
+                "notes": _notes(publish_note, advisory_note, []),
+            }
+        )

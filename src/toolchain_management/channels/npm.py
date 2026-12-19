@@ -38,8 +38,8 @@ def reconcile(entries: tuple[dict, ...], npm: str, run: Runner) -> dict:
     return compare([entry["name"] for entry in entries], installed)
 
 
-def census(entries: tuple[dict, ...], npm: str, run: Runner, fetch: Fetcher) -> list[dict]:
-    """Outdated globals with their registry publish time and holds."""
+def outdated(npm: str, run: Runner) -> dict[str, dict]:
+    """Each outdated global mapped to its npm outdated record."""
     code, out, err = run([npm, "outdated", "-g", "--json"], CENSUS_TIMEOUT, None)
     if code not in (0, 1):  # npm outdated exits 1 when anything is outdated
         raise RuntimeError(err.strip() or f"npm outdated exited {code}")
@@ -47,6 +47,12 @@ def census(entries: tuple[dict, ...], npm: str, run: Runner, fetch: Fetcher) -> 
     if not isinstance(data, dict):
         raise RuntimeError("npm outdated returned no package map")
     _refuse_error(data)
+    return data
+
+
+def census(entries: tuple[dict, ...], npm: str, run: Runner, fetch: Fetcher) -> list[dict]:
+    """Outdated globals with their registry publish time and holds."""
+    data = outdated(npm, run)
     reasons = catalog_holds(entries, str) | {RUNTIME: RUNTIME_HOLD}
     items = []
     for name, entry in sorted(data.items()):
@@ -70,3 +76,41 @@ def _refuse_error(data: dict) -> None:
 def publish_time(fetch: Fetcher, name: str, version: str) -> str:
     document = fetch(f"https://registry.npmjs.org/{urllib.parse.quote(name, safe='@')}")
     return document["time"][version]  # type: ignore[index]
+
+
+def installed(npm: str, run: Runner) -> dict[str, str]:
+    """Each installed global's version, without the runtime and missing entries."""
+    code, out, err = run([npm, "ls", "-g", "--depth=0", "--json"], DEFAULT_TIMEOUT, None)
+    try:
+        data = json.loads(out) if out.strip() else None
+    except json.JSONDecodeError:
+        data = None
+    if not isinstance(data, dict) or "dependencies" not in data:
+        raise RuntimeError(err.strip() or f"npm ls exited {code} without JSON")
+    return {
+        name: str(entry.get("version"))
+        for name, entry in data.get("dependencies", {}).items()
+        if name != RUNTIME and not (isinstance(entry, dict) and entry.get("missing"))
+    }
+
+
+def prefix(npm: str, run: Runner) -> str:
+    """npm's global prefix: packages live under lib/node_modules and links under bin."""
+    return checked(run([npm, "prefix", "-g"], 30, None), "npm prefix -g").strip()
+
+
+def management_command(npm: str, name: str, version: str, allow_scripts: bool) -> list[str]:
+    """Install one exact version of a global; lifecycle scripts only for a package the catalog
+    marks as needing them."""
+    cmd = [npm, "install", "-g", f"{name}@{version}"]
+    if allow_scripts:
+        cmd += ["--allow-scripts", name]
+    return cmd
+
+
+def tool_paths(npm_prefix: str, name: str) -> list[str]:
+    """The two paths a running process of a global shows in its argv or executable."""
+    return [
+        f"{npm_prefix}/lib/node_modules/{name}",
+        f"{npm_prefix}/bin/{name}",
+    ]

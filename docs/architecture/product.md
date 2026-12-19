@@ -42,7 +42,7 @@ Each fact has one owner, and the product reads it there:
 | Why a version is held                 | the entry's `hold` in `tools.toml`      |
 | Who owns software not declared here   | `unmanaged` in `policy.toml`            |
 
-## Commands in phase 1
+## Commands
 
 | Verb                                     | Effect        | What it does                                                        |
 | ---------------------------------------- | ------------- | ------------------------------------------------------------------- |
@@ -50,6 +50,8 @@ Each fact has one owner, and the product reads it there:
 | `toolchain reconcile [--channel C]`      | read          | Declared against installed, per channel                             |
 | `toolchain census [--channel C]`         | read, network | Newer versions of Homebrew, uv and npm software, with age and holds |
 | `toolchain export brewfile\|brewfile-uv` | read          | A Brewfile on stdout, for `brew bundle` and a rebuild of the host   |
+| `toolchain plan upgrade\|rollback`       | read, network | Actions, closure, checks and digest for uv, npm and mise; no change |
+| `toolchain apply <plan> --expect-digest` | changes host  | Gates, receipt, verified actions, checks; never rolls back itself   |
 
 `status`, `reconcile` and `census` take `--json`. Exit 0 means nothing to report; 1 means a
 channel could not be read, or, for `reconcile` and `status`, that the host differs; 2 means a
@@ -68,11 +70,13 @@ is declared, not cryptographic.
 1. **The read-only product**, with ETHOS adopted: the four verbs above. The earlier scripts'
    results are kept field by field, apart from the uv wheel paths that moved with the catalog.
 2. **Plan, apply and rollback for uv, npm and mise**, the channels whose rollback has been
-   rehearsed. `toolchain plan` writes the actions, gates, checks and rollback of a request, with
-   a digest. `toolchain apply <plan> --expect-digest D --actor A` plans again from a fresh
-   reading, refuses when the digest differs, runs the gates, saves a receipt before each action,
-   runs one action at a time and verifies it. Done when one upgrade and its rollback in each of
-   the three channels restore the receipt or configuration byte for byte.
+   rehearsed. Built in the Change `plan-apply-rollback`: `toolchain plan` writes the actions,
+   closure changes, checks and digest of a request; `toolchain apply <plan> --expect-digest D
+--actor A` plans again from a fresh reading, refuses when the digest differs, runs the gates,
+   saves a receipt before each action, runs one action at a time and verifies it; `plan rollback
+<receipt>` prepares the undo. Done when one upgrade and its rollback in each of the three
+   channels restore the receipt or configuration byte for byte (rehearsed on this host after
+   landing).
 3. **The other channels and the guide.** Homebrew formulae and casks (their rollback rehearsed
    before it is offered), pnpm with its service's backup, the App Store, Go and taps; the upgrade
    guide then names the product's commands. Done when a real Homebrew batch runs through it.

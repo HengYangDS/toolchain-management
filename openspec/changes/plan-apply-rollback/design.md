@@ -1,0 +1,106 @@
+## Context
+
+See `proposal.md` for why. The product design (`docs/architecture/product.md`) fixes the
+plan-and-apply contract: a plan is bound to its digest, apply re-plans and refuses a stale plan,
+gates refuse the whole batch before the first action, a receipt holds the before state, each
+action is verified, checks run after the batch, and apply never rolls back by itself. This Change
+builds that contract for uv, npm and mise.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- One upgrade and its rollback per channel (uv, npm, mise) through `plan` and `apply` on this
+  host, with the rollback restoring the saved receipt or config byte for byte.
+- No host decision in the engine: every threshold, path, pattern and actor is read from
+  `catalog/policy.toml` or `catalog/tools.toml`.
+
+**Non-Goals:**
+
+- Install and uninstall, Homebrew formulae and casks, pnpm, mas, Go tools and taps, `service`
+  restarts and discovery of unowned sources (phase 3).
+- Apply writing the catalog; it prints the follow-up edit instead.
+
+## Decisions
+
+### D1. Channel helpers stay in the channel modules
+
+Each channel module owns the commands and parsers for its own package manager: uv's receipt
+options, replay, upgrade and compile commands, pin parsing; npm's installed list, prefix and
+install command; mise's rows, latest, global config, excludes and publish time. `plan` builds
+actions from them; `apply` reads the host back through them.
+
+### D2. The digest covers inputs and actions, not time
+
+`digest` is the SHA-256 of the canonical JSON (sorted keys, no spaces) of `request`, the two
+catalog file hashes, `observations` and `actions`. Creation time and gate results stay outside
+it. Each action stores the target's `published` time (stable) instead of `age_ok` (depends on
+now), so a plan shown before a release crosses the age does not become stale when it does; the
+gate computes the age at apply time. Compile artifacts live under
+`<state_dir>/plans/work/<sha256(request)[:16]>/` with deterministic names, so the install command
+string is the same on every re-plan of the same request.
+
+### D3. uv upgrade is compile, then install with pins as constraints
+
+`uv pip compile` of the receipt's requirements (the main requirement replaced by
+`name[extras]==target`) with the previous freeze as its output and `-P` for each moving package
+resolves the closure while keeping every other pin; its options come from the receipt with the
+age window (`--exclude-newer <age>h`) replacing any `exclude-newer` key. The pins file becomes
+`--constraints` of `uv tool install --force`, and the receipt's `python`, `overrides` and other
+options are passed back. Verify checks the installed version, that `uv pip freeze` equals the
+pins, and that the new receipt's main requirement is the planned one.
+
+### D4. uv rollback replays the saved receipt; some receipts cannot be byte-exact
+
+A saved receipt with `constraints` (or an exact `==` requirement) and its freeze replays to the
+same bytes: requirements, constraints file, overrides file, `--python` and each option mapped to
+its flag. A receipt that pins neither its requirement nor its closure (for example a plain
+`graphifyy[mcp,sql]` install) cannot be restored byte for byte, because replaying it resolves the
+newest versions; the rollback plan says so in a note. A receipt with an absolute `exclude-newer`
+timestamp is replayed with that timestamp, which differs from the relative span uv now records.
+Installing from a receipt that lacked `--python` also lacks it on replay; the tool's recorded
+interpreter is kept by not passing `--python`, so the receipt keeps its shape.
+
+### D5. mise and npm are simpler because they keep less state
+
+An npm global is one version: upgrade installs `name@target`, rollback installs `name@previous`;
+`--allow-scripts <name>` is passed only when the catalog entry sets `allow_scripts`. A mise tool
+is a requested version in the global config: upgrade runs `mise use --global name@<latest or
+target>`, rollback requests the saved `requested_version`; verify reads rows back and, for
+rollback, compares the config file's SHA-256 with the saved copy. A mise tool whose publish time
+cannot be read (a core tool with no GitHub or npm source) gets no `published` value and fails the
+age gate unless exempted or acknowledged.
+
+### D6. Gates are evaluated in a fixed order and report every gate
+
+Order: actor, memory, hold, follows, age, in-use, proof-bound, coordinate. Every gate returns a
+result even after an earlier one failed, so the owner sees everything that stands in the way.
+The actor gate is a declared name in `execution.actors`, not a cryptographic identity, as the
+phase-1 census actor already is. Advisory lookups (OSV for the PyPI and npm ecosystems) run at
+plan time only for targets that fail the age; their ids are stored in the action and let the age
+gate pass. A failed lookup leaves the age gate failing with a note.
+
+### D7. apply never rolls back and never writes the repository
+
+On the first failed command or failed verify, later actions stay `not_run` and checks do not
+run. A failed check sets `check_failed` and the report names the rollback plan. Apply writes
+`plan.json`, `before/` copies and `receipt.json` under `<state_dir>/receipts/<id>/` (id is the
+UTC start time plus the digest prefix) and updates `receipt.json` after each action, so an
+interrupted run still leaves what ran. The catalog follow-up (a mise entry pinned to an exact
+version) is printed, not written.
+
+## Risks / Trade-offs
+
+- A uv tool installed without pins cannot be rolled back byte for byte through the product; the
+  plan states it and the saved receipt and freeze are still kept in the receipt folder.
+- `pgrep -f` on a tool's directory can match a shell or editor that merely mentions the path,
+  which makes `in-use` refuse more often than strictly needed; `--ack in-use` is the escape and
+  is recorded.
+- Live rehearsal needs a real outdated candidate in each channel; mise has none at build time.
+
+## Migration Plan
+
+Land through ETHOS, publish to GitHub, reinstall the installed `toolchain` uv tool from the
+accepted checkout, add `~/.local/state/toolchain-management` to the backup sources, then run the
+three channel rehearsals: `plan upgrade`, present the plan, apply after the owner's yes, then
+`plan rollback` and apply, comparing the receipt or config bytes.

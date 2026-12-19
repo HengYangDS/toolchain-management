@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 type Result = tuple[int, str, str]
 type Runner = Callable[[Sequence[str], int, Mapping[str, str] | None], Result]
 type Fetcher = Callable[[str], object]
+type Poster = Callable[[str, object], object]
 
 DEFAULT_TIMEOUT = 120
 NET_TIMEOUT = 30
@@ -50,6 +51,24 @@ def fetch_json(url: str) -> object:
     request = urllib.request.Request(url, headers={"Accept": "application/json"})
     with urllib.request.urlopen(request, timeout=NET_TIMEOUT) as response:
         return json.load(response)
+
+
+def post_json(url: str, payload: object) -> object:
+    """POST one JSON document and read the JSON reply."""
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=NET_TIMEOUT) as response:
+        return json.load(response)
+
+
+def fetch_status(url: str) -> int:
+    """GET one URL and return its HTTP status, without reading the body."""
+    with urllib.request.urlopen(url, timeout=NET_TIMEOUT) as response:
+        return int(response.status)
 
 
 def gh_json(path: str, runner: Runner = run) -> object:

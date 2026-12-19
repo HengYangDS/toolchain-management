@@ -136,3 +136,173 @@ def file_requirement(entry: dict, base: Path) -> str:
     if entry.get("path"):
         return name + " @ " + file_url(resolve(entry["path"], base))
     return name + entry.get("spec", "")
+
+
+# --- Plan, apply and rollback -------------------------------------------------------------
+
+
+def receipt_path(folder: Path, name: str) -> Path:
+    return folder / name / "uv-receipt.toml"
+
+
+def installed(run: Runner) -> dict[str, str]:
+    """Every installed tool's version, from `uv tool list`."""
+    return parse_tools(checked(run(["uv", "tool", "list"], DEFAULT_TIMEOUT, None), "uv tool list"))
+
+
+def outdated(run: Runner) -> dict[str, str]:
+    """Each outdated tool mapped to the newest version uv reports."""
+    listing = checked(
+        run(["uv", "tool", "list", "--outdated"], CENSUS_TIMEOUT, None), "uv tool list --outdated"
+    )
+    found = {}
+    for line in listing.splitlines():
+        match = OUTDATED_LINE.match(line)
+        if match:
+            found[match[1]] = match[3]
+    return found
+
+
+def freeze(run: Runner, python: str) -> list[str]:
+    """The tool environment's exact pins, sorted, from `uv pip freeze`."""
+    out = checked(
+        run(["uv", "pip", "freeze", "--python", python], DEFAULT_TIMEOUT, None), "uv pip freeze"
+    )
+    return sorted(line.strip() for line in out.splitlines() if line.strip())
+
+
+def pins_map(lines: list[str]) -> dict[str, str]:
+    """`name==version` lines (anything else kept under its own text) by normalized name."""
+    return {
+        normalize_name(line.split("==", 1)[0]) if "==" in line else line: line for line in lines
+    }
+
+
+def tool_python(folder: Path, name: str) -> str:
+    return str(folder / name / "bin" / "python")
+
+
+def option_flags(options: dict, replace_newer: str | None = None) -> list[str]:
+    """The native flags for a receipt's `[tool.options]`. With `replace_newer`, the receipt's
+    exclude-newer keys are left out and that window is passed instead."""
+    flags: list[str] = []
+    for key, value in options.items():
+        if key == "index-url":
+            flags += ["--index-url", value]
+        elif key == "index":
+            for item in value:
+                flags += ["--default-index" if item.get("default") else "--index", item["url"]]
+        elif key == "keyring-provider":
+            flags += ["--keyring-provider", value]
+        elif key == "prerelease":
+            flags += ["--prerelease", value]
+        elif key == "prerelease-package":
+            for name, strategy in value.items():
+                flags += ["--prerelease-package", f"{name}={strategy}"]
+        elif key == "exclude-newer":
+            if replace_newer is None and "exclude-newer-span" not in options:
+                flags += ["--exclude-newer", value]
+        elif key == "exclude-newer-span":
+            if replace_newer is None:
+                flags += ["--exclude-newer", value]
+        elif key == "exclude-newer-package":
+            if replace_newer is None:
+                for name, when in value.items():
+                    flags += ["--exclude-newer-package", f"{name}={when}"]
+        elif key == "no-build":
+            if value:
+                flags += ["--no-build"]
+        elif key == "link-mode":
+            flags += ["--link-mode", value]
+        elif key == "find-links":
+            for link in value:
+                flags += ["--find-links", link]
+        else:
+            raise RuntimeError(f"uv receipt option {key!r} has no known flag")
+    if replace_newer is not None:
+        flags += ["--exclude-newer", replace_newer]
+    return flags
+
+
+def requirement_lines(requirements: list[dict]) -> list[str]:
+    return [requirement_text(item) for item in requirements]
+
+
+def constraint_lines(requirements: list[dict]) -> list[str]:
+    """The lines of a receipt's constraints or overrides, as a constraints file holds them."""
+    return [requirement_text(item) for item in requirements]
+
+
+def replay_command(
+    tool: dict, options: dict, constraints: str | None, overrides: str | None
+) -> list[str]:
+    """The `uv tool install --force` that replays a saved receipt."""
+    cmd = ["uv", "tool", "install", "--force", *requirement_lines(tool.get("requirements", []))]
+    if constraints:
+        cmd += ["--constraints", constraints]
+    if overrides:
+        cmd += ["--overrides", overrides]
+    if tool.get("python"):
+        cmd += ["--python", str(tool["python"])]
+    return cmd + option_flags(options)
+
+
+def upgrade_command(
+    tool: dict,
+    options: dict,
+    name: str,
+    main: str,
+    constraints: str,
+    overrides: str | None,
+    window: str,
+) -> list[str]:
+    """The install that moves one tool: its requirement pinned to the target, every other
+    requirement unchanged, the resolved closure passed as constraints."""
+    key = normalize_name(name)
+    requirements = [
+        main if normalize_name(item.get("name", "")) == key else requirement_text(item)
+        for item in tool.get("requirements", [])
+    ]
+    cmd = ["uv", "tool", "install", "--force", *requirements, "--constraints", constraints]
+    if overrides:
+        cmd += ["--overrides", overrides]
+    if tool.get("python"):
+        cmd += ["--python", str(tool["python"])]
+    return cmd + option_flags(options, replace_newer=window)
+
+
+def compile_command(
+    requirements_in: str,
+    pins_out: str,
+    moving: list[str],
+    python: str,
+    options: dict,
+    window: str,
+    overrides: str | None = None,
+) -> list[str]:
+    """Resolve the new pins from the previous ones, letting only `moving` packages change."""
+    cmd = ["uv", "pip", "compile", requirements_in, "-o", pins_out]
+    for package in moving:
+        cmd += ["-P", package]
+    if overrides:
+        cmd += ["--overrides", overrides]
+    cmd += ["--python", python]
+    return cmd + option_flags(options, replace_newer=window)
+
+
+def parse_pins(text: str) -> list[str]:
+    """The requirement lines of a `uv pip compile` output, without its annotations."""
+    pins = []
+    for line in text.splitlines():
+        stripped = line.split("#", 1)[0].strip()
+        if stripped:
+            pins.append(stripped)
+    return sorted(pins)
+
+
+def main_requirement(name: str, entry: dict | None, target: str) -> str:
+    """The tool's own requirement pinned to a target version, extras kept."""
+    extras = ""
+    if entry and entry.get("extras"):
+        extras = "[" + ",".join(sorted(entry["extras"])) + "]"
+    return f"{normalize_name(name)}{extras}=={target}"

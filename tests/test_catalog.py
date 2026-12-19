@@ -102,6 +102,15 @@ class Tools(unittest.TestCase):
             catalog.load(absent)
 
 
+PREFLIGHT = {
+    "max_swap_used_gib": 32,
+    "memory_pressure_level": 1,
+    "host_admission_dir": "/tmp/admission",
+    "proof_bound_tools": ["formula:uv"],
+    "coordinate": ["formula:uv"],
+}
+
+
 class Policy(unittest.TestCase):
     def refused(self, policy, pattern):
         with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(CatalogError, pattern):
@@ -109,7 +118,40 @@ class Policy(unittest.TestCase):
 
     def test_policy_refusals(self):
         cases = [
-            ({**POLICY, "preflight": {}}, "unknown key"),
+            ({**POLICY, "preflight": {}}, "preflight is missing"),
+            ({**POLICY, "preflight": {**PREFLIGHT, "extra": 1}}, "preflight: unknown key"),
+            ({**POLICY, "preflight": {**PREFLIGHT, "max_swap_used_gib": 0}}, "positive number"),
+            (
+                {**POLICY, "preflight": {**PREFLIGHT, "proof_bound_tools": [""]}},
+                "list of tool keys",
+            ),
+            (
+                {**POLICY, "checks": [{"kind": "http", "url": "ftp://x", "when": ["uv:x"]}]},
+                "http needs",
+            ),
+            (
+                {
+                    **POLICY,
+                    "checks": [
+                        {"kind": "http", "url": "http://x", "paths": ["p"], "when": ["uv:x"]}
+                    ],
+                },
+                "http needs",
+            ),
+            ({**POLICY, "checks": [{"kind": "unchanged", "when": ["uv:x"]}]}, "unchanged needs"),
+            ({**POLICY, "checks": [{"kind": "telepathy", "when": ["uv:x"]}]}, "http or unchanged"),
+            (
+                {**POLICY, "checks": [{"kind": "http", "url": "http://x", "when": []}]},
+                "when must be",
+            ),
+            (
+                {
+                    **POLICY,
+                    "checks": [{"kind": "http", "url": "http://x", "when": ["uv:x"], "extra": 1}],
+                },
+                "unknown key",
+            ),
+            ({**POLICY, "age": {"source": "mise:x", "advisories": ["nvd"]}}, "advisories"),
             ({**POLICY, "age": {"source": "env:AGE"}}, "mise:<setting>"),
             ({**POLICY, "age": {"source": "mise:x", "default": "24h"}}, "age: unknown key"),
             ({**POLICY, "execution": {"actors": [""]}}, "one-line strings"),
@@ -128,6 +170,29 @@ class Policy(unittest.TestCase):
         self.assertEqual(loaded.policy.age_source, "mise:minimum_release_age")
         self.assertEqual(loaded.policy.actors, ("host-supply-chain",))
         self.assertEqual(loaded.policy.unmanaged[0].owner, "the SKILLS session")
+        self.assertEqual(loaded.policy.state_dir, "")
+        self.assertIsNone(loaded.policy.preflight)
+        self.assertEqual(loaded.policy.checks, ())
+
+    def test_policy_plan_values(self):
+        policy = {
+            **POLICY,
+            "age": {"source": "mise:minimum_release_age", "advisories": ["osv"]},
+            "execution": {"actors": ["host-supply-chain"], "state_dir": "/tmp/state"},
+            "preflight": PREFLIGHT,
+            "checks": [
+                {"kind": "http", "url": "http://127.0.0.1:9/health", "when": ["uv:a"]},
+                {"kind": "unchanged", "paths": ["/tmp/a"], "when": ["cask:*"]},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            loaded = load(Path(folder), {}, policy)
+        self.assertEqual(loaded.policy.advisories, ("osv",))
+        self.assertEqual(loaded.policy.state_dir, "/tmp/state")
+        self.assertEqual(loaded.policy.preflight.proof_bound_tools, ("formula:uv",))
+        self.assertEqual([check.kind for check in loaded.policy.checks], ["http", "unchanged"])
+        self.assertEqual(loaded.policy.checks[0].url, "http://127.0.0.1:9/health")
+        self.assertEqual(loaded.policy.checks[1].paths, ("/tmp/a",))
 
 
 class Discovery(unittest.TestCase):

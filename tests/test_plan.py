@@ -1,0 +1,262 @@
+"""Plan builders for uv: upgrade closure, package-only moves, advisories, refusals, rollback."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from plan_fixtures import OLD, YOUNG, env_for
+from support import toml_value
+
+from toolchain_management import plan
+
+
+class UvPlan(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = Path(self.folder.name)
+        self.tools_dir = self.root / "tools"
+        self.receipt = self.tools_dir / "alpha" / "uv-receipt.toml"
+        self.receipt.parent.mkdir(parents=True)
+        self.receipt.write_text(
+            "[tool]\nrequirements = "
+            + toml_value([{"name": "alpha", "extras": ["mcp"], "specifier": "<2"}])
+            + '\npython = "/usr/bin/python3"\n[tool.options]\n'
+            + 'exclude-newer-span = "PT24H"\nlink-mode = "clone"\n',
+            encoding="utf-8",
+        )
+        self.replies = {
+            ("uv", "tool", "dir"): (0, str(self.tools_dir) + "\n", ""),
+            ("uv", "tool", "list", "--outdated"): (0, "alpha v1.0.0 [latest: 2.0.0]\n", ""),
+            ("uv", "tool", "list"): (0, "alpha v1.0.0\n", ""),
+            ("uv", "pip", "freeze"): (0, "beta==1.0.0\nalpha==1.0.0\n", ""),
+        }
+        self.writes = {("uv", "pip", "compile"): self.compile}
+
+    commands: list[list[str]] = []
+
+    def compile(self, cmd):
+        self.commands.append(list(cmd))
+        pins = Path(cmd[cmd.index("-o") + 1])
+        pins.write_text("# via alpha\nbeta==1.0.0\nalpha==2.0.0\n", encoding="utf-8")
+        return 0, "", ""
+
+    def test_upgrade_moves_the_tool_and_records_closure(self):
+        env = env_for(
+            self.root,
+            {"uv": [{"name": "alpha", "extras": ["mcp"]}]},
+            replies=self.replies,
+            writes=self.writes,
+        )
+        built = plan.build(env, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
+        (action,) = built["actions"]
+        self.assertEqual((action["from"], action["to"]), ("1.0.0", "2.0.0"))
+        self.assertEqual(action["closure"], [{"name": "alpha", "from": "1.0.0", "to": "2.0.0"}])
+        self.assertEqual(action["published"], OLD)
+        self.assertEqual(action["verify"]["requirement"], "alpha[mcp]==2.0.0")
+        self.assertEqual(action["in_use_paths"], [str(self.tools_dir / "alpha")])
+        self.assertIn("uv/alpha/uv-receipt.toml", action["before"]["files"])
+        self.assertEqual(
+            action["command"],
+            [
+                "uv",
+                "tool",
+                "install",
+                "--force",
+                "alpha[mcp]==2.0.0",
+                "--constraints",
+                str(
+                    env.state_dir
+                    / "plans"
+                    / "work"
+                    / plan.sha(
+                        plan.canonical({"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
+                    )[:16]
+                    / "uv-alpha-pins.txt"
+                ),
+                "--python",
+                "/usr/bin/python3",
+                "--link-mode",
+                "clone",
+                "--exclude-newer",
+                "24h",
+            ],
+        )
+        again = plan.build(env, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
+        self.assertEqual(again["digest"], built["digest"])
+        path = plan.write(env, built)
+        self.assertEqual(json.loads(path.read_text())["digest"], built["digest"])
+        text = plan.report(built, path)
+        self.assertIn("  upgrade uv:alpha: 1.0.0 -> 2.0.0, published", text)
+        self.assertIn("command: uv tool install", text)
+
+    def test_all_outdated_and_package_only_move(self):
+        env = env_for(
+            self.root,
+            {"uv": [{"name": "alpha", "extras": ["mcp"], "moves_with": ["beta"]}]},
+            replies=self.replies,
+            writes=self.writes,
+        )
+        every = plan.build(env, {"kind": "upgrade", "targets": [], "packages": []})
+        self.assertEqual([a["key"] for a in every["actions"]], ["uv:alpha"])
+        pinned = plan.build(env, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": ["beta"]})
+        self.assertEqual(
+            pinned["actions"][0]["closure"], [{"name": "alpha", "from": "1.0.0", "to": "2.0.0"}]
+        )
+        self.assertIn("-P", self.commands[-1])
+        self.assertIn("beta", self.commands[-1])
+
+    def test_young_target_asks_osv_and_records_advisories(self):
+        young = lambda url: {"urls": [{"upload_time_iso_8601": YOUNG}]}  # noqa: E731
+        asked = []
+        env = env_for(
+            self.root,
+            {"uv": [{"name": "alpha"}]},
+            replies=self.replies,
+            writes=self.writes,
+            post=lambda url, payload: asked.append(payload) or {"vulns": [{"id": "PYSEC-1"}]},
+            fetch=young,
+        )
+        built = plan.build(env, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
+        self.assertEqual(built["actions"][0]["advisories"], ["PYSEC-1"])
+        self.assertEqual(asked[0]["package"], {"name": "alpha", "ecosystem": "PyPI"})
+        failing = env_for(
+            self.root,
+            {"uv": [{"name": "alpha"}]},
+            replies=self.replies,
+            writes=self.writes,
+            post=lambda url, payload: (_ for _ in ()).throw(OSError("offline")),
+            fetch=young,
+        )
+        noted = plan.build(failing, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
+        self.assertTrue(any("advisory query failed" in n for n in noted["actions"][0]["notes"]))
+
+    def test_refusals(self):
+        (self.root / "catalog").mkdir(exist_ok=True)
+        (self.root / "catalog" / "vendor").mkdir(exist_ok=True)
+        (self.root / "catalog" / "vendor" / "a.whl").write_text("wheel", encoding="utf-8")
+        env = env_for(
+            self.root,
+            {
+                "uv": [
+                    {"name": "alpha"},
+                    {"name": "local", "path": "vendor/a.whl"},
+                    {"name": "absent"},
+                ]
+            },
+            replies=self.replies,
+            writes=self.writes,
+        )
+        for request, pattern in [
+            ({"kind": "upgrade", "targets": ["alpha"], "packages": []}, "<channel>:<name>"),
+            ({"kind": "upgrade", "targets": ["formula:x"], "packages": []}, "<channel>:<name>"),
+            ({"kind": "upgrade", "targets": ["uv:unknown"], "packages": []}, "not declared"),
+            ({"kind": "upgrade", "targets": ["uv:absent"], "packages": []}, "not installed"),
+            (
+                {"kind": "upgrade", "targets": ["uv:alpha"], "packages": ["ghost"]},
+                "no package ghost",
+            ),
+            (
+                {"kind": "upgrade", "targets": [], "packages": ["beta"]},
+                "--package needs an explicit uv target",
+            ),
+        ]:
+            with self.subTest(request=request), self.assertRaisesRegex(plan.PlanError, pattern):
+                plan.build(env, request)
+        with self.assertRaisesRegex(plan.PlanError, "local path"):
+            plan.build(env, {"kind": "upgrade", "targets": ["uv:local"], "packages": []})
+
+    def test_rollback_replays_the_saved_receipt(self):
+        state = self.root / "state"
+        folder = state / "receipts" / "r1"
+        (folder / "uv" / "alpha").mkdir(parents=True)
+        saved = (
+            "[tool]\nrequirements = "
+            + toml_value([{"name": "alpha", "specifier": "==1.0.0"}])
+            + "\nconstraints = "
+            + toml_value([{"name": "beta", "specifier": "==1.0.0"}])
+            + '\npython = "/usr/bin/python3"\n[tool.options]\nlink-mode = "clone"\n'
+        )
+        (folder / "uv" / "alpha" / "uv-receipt.toml").write_text(saved, encoding="utf-8")
+        (folder / "uv" / "alpha" / "freeze.txt").write_text(
+            "alpha==1.0.0\nbeta==1.0.0\n", encoding="utf-8"
+        )
+        (folder / "receipt.json").write_text(
+            json.dumps(
+                {
+                    "id": "r1",
+                    "status": "ok",
+                    "actions": [
+                        {
+                            "channel": "uv",
+                            "kind": "upgrade",
+                            "key": "uv:alpha",
+                            "name": "alpha",
+                            "from": "1.0.0",
+                            "to": "2.0.0",
+                            "status": "ok",
+                        },
+                        {
+                            "channel": "uv",
+                            "kind": "upgrade",
+                            "key": "uv:late",
+                            "name": "late",
+                            "from": "1",
+                            "to": "2",
+                            "status": "not_run",
+                        },
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        env = env_for(
+            self.root, {"uv": [{"name": "alpha"}]}, replies=self.replies, writes=self.writes
+        )
+        built = plan.build(env, {"kind": "rollback", "receipt": "r1"})
+        self.assertEqual(built["observations"]["rollback"], {"receipt": "r1", "status": "ok"})
+        (action,) = built["actions"]
+        self.assertEqual(
+            (action["kind"], action["from"], action["to"]), ("rollback", "2.0.0", "1.0.0")
+        )
+        self.assertEqual(action["verify"]["receipt_sha256"], plan.sha(saved))
+        self.assertEqual(action["verify"]["freeze_sha256"], plan.sha("alpha==1.0.0\nbeta==1.0.0\n"))
+        self.assertIn("--constraints", action["command"])
+        self.assertIn("alpha==1.0.0", action["command"])
+        with self.assertRaisesRegex(plan.PlanError, "cannot be read"):
+            plan.build(env, {"kind": "rollback", "receipt": "nope"})
+
+    def test_unpinned_receipt_rollback_says_it_cannot_be_byte_exact(self):
+        state = self.root / "state"
+        folder = state / "receipts" / "r2"
+        (folder / "uv").mkdir(parents=True)
+        (folder / "uv" / "alpha").mkdir(parents=True)
+        (folder / "uv" / "alpha" / "uv-receipt.toml").write_text(
+            "[tool]\nrequirements = " + toml_value([{"name": "alpha", "extras": ["mcp"]}]) + "\n",
+            encoding="utf-8",
+        )
+        (folder / "uv" / "alpha" / "freeze.txt").write_text("alpha==2.0.0\n", encoding="utf-8")
+        (folder / "receipt.json").write_text(
+            json.dumps(
+                {
+                    "id": "r2",
+                    "actions": [
+                        {
+                            "channel": "uv",
+                            "name": "alpha",
+                            "from": "1.0.0",
+                            "to": "2.0.0",
+                            "status": "ok",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        env = env_for(
+            self.root, {"uv": [{"name": "alpha"}]}, replies=self.replies, writes=self.writes
+        )
+        action = plan.build(env, {"kind": "rollback", "receipt": "r2"})["actions"][0]
+        self.assertTrue(any("pins neither" in note for note in action["notes"]))
+        self.assertNotIn("--constraints", action["command"])

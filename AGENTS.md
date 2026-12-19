@@ -20,8 +20,8 @@ own rules.
 ## Rules
 
 - The host's Homebrew changes only through the session that owns the host supply chain; other
-  sessions read. No verb of this command changes host software in phase 1, and no later verb
-  does so without a shown plan and an explicit yes (DR-0003).
+  sessions read. `plan` changes nothing; `apply` changes uv, npm and mise software only for a
+  plan whose digest the owner said yes to, after every gate passes (DR-0003, DR-0004).
 - When the host and the catalog differ, the catalog changes through a Change of this repository
   and `toolchain reconcile` shows the difference until it lands.
 - Tests use fake runners and invented fixtures; none calls the host's package managers or the

@@ -15,7 +15,7 @@ What changed that day is in the dated host record, kept as local evidence in `~/
 
 It covers what this Mac installs outside any repository: Homebrew formulae and casks, uv tools, npm and pnpm globals, the mise global tools, App Store apps and the Command Line Tools.
 It does not cover the sources that `toolchain status` lists as owned elsewhere, such as repository dependencies or macOS itself.
-The `toolchain` command reads; every change below is still typed by the session that owns the channel, until the product's plan and apply cover it.
+The `toolchain` command reads, and for uv, npm and mise its `plan` and `apply` (see [the README](../../README.md)) run a change after a shown plan and the owner's yes; every other change below is still typed by the session that owns the channel.
 
 ## Who upgrades
 

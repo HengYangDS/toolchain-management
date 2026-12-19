@@ -4,10 +4,36 @@
 [age]
 # The release age is declared once, in mise's global settings, and read on each census.
 source = "mise:minimum_release_age"
+# An advisory in OSV for the target version lets it skip the release age.
+advisories = ["osv"]
 
 [execution]
-# The role that owns this host's Homebrew; only it refreshes Homebrew's metadata.
+# The role that owns this host's Homebrew; only it refreshes Homebrew's metadata and applies.
 actors = ["host-supply-chain"]
+# Plans, receipts and the compile work files live here; kopia backs it up.
+state_dir = "~/.local/state/toolchain-management"
+
+[preflight]
+# Host admission rule 9: swap used below the limit and memory pressure normal.
+max_swap_used_gib = 32
+memory_pressure_level = 1
+host_admission_dir = "~/Library/Application Support/ethos/host-admission/v1"
+# Tools whose upgrade waits for no running host-admission ticket, unless acknowledged.
+proof_bound_tools = ["formula:mise", "formula:rsync", "formula:uv"]
+# Tools whose upgrade is coordinated with other sessions, unless acknowledged.
+coordinate = ["formula:uv", "formula:git", "formula:node", "formula:mise", "formula:llvm"]
+
+[[checks]]
+# After a batch that moves hindsight-embed, its health endpoint must answer.
+kind = "http"
+url = "http://127.0.0.1:9077/health"
+when = ["uv:hindsight-embed"]
+
+[[checks]]
+# After a batch that moves a cask, these agent settings must stay byte-identical.
+kind = "unchanged"
+paths = ["~/.codex/hooks.json", "~/.codex/config.toml", "~/.claude/settings.json"]
+when = ["cask:*"]
 
 [[unmanaged]]
 source = "Agent Skills"

@@ -104,3 +104,50 @@ class Cli(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_plan_needs_a_state_dir_and_finds_nothing_to_do(self):
+        args = ("plan", "upgrade", "--catalog", str(self.root))
+        code, _, err = self.call(*args)
+        self.assertEqual(code, 2)
+        self.assertIn("state_dir is required", err)
+        policy = {
+            "age": {"source": "mise:minimum_release_age"},
+            "execution": {
+                "actors": ["host-supply-chain"],
+                "state_dir": str(Path(self.folder.name) / "state"),
+            },
+        }
+        write_catalog(self.root, {"taps": [{"name": "a/b"}]}, policy)
+        replies = {("mise", "settings", "get"): (0, "24h\n", "")}
+        code, out, _ = self.call(*args, "--json", replies=replies)
+        self.assertEqual(code, 0)
+        result = json.loads(out)
+        self.assertEqual(result["actions"], [])
+        self.assertEqual(len(result["digest"]), 64)
+        code, out, _ = self.call(*args, replies=replies)
+        self.assertEqual(code, 0)
+        self.assertIn("Nothing to do.", out)
+
+    def test_apply_needs_the_shown_digest_and_a_declared_actor(self):
+        policy = {
+            "age": {"source": "mise:minimum_release_age"},
+            "execution": {
+                "actors": ["host-supply-chain"],
+                "state_dir": str(Path(self.folder.name) / "state"),
+            },
+        }
+        write_catalog(self.root, {}, policy)
+        replies = {("mise", "settings", "get"): (0, "24h\n", "")}
+        args = (
+            "apply",
+            "a" * 64,
+            "--expect-digest",
+            "a" * 64,
+            "--actor",
+            "host-supply-chain",
+            "--catalog",
+            str(self.root),
+        )
+        code, _, err = self.call(*args, replies=replies)
+        self.assertEqual(code, 2)
+        self.assertIn("cannot apply", err)

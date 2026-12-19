@@ -52,12 +52,12 @@ pins, and that the new receipt's main requirement is the planned one.
 
 ### D4. uv rollback replays the saved receipt; some receipts cannot be byte-exact
 
-A saved receipt with `constraints` (or an exact `==` requirement) and its freeze replays to the
-same bytes: requirements, constraints file, overrides file, `--python` and each option mapped to
-its flag. A receipt that pins neither its requirement nor its closure (for example a plain
-`graphifyy[mcp,sql]` install) cannot be restored byte for byte, because replaying it resolves the
-newest versions; the rollback plan says so in a note. A receipt with an absolute `exclude-newer`
-timestamp is replayed with that timestamp, which differs from the relative span uv now records.
+A saved receipt with `constraints` and its freeze replays to the same bytes: requirements,
+constraints file, overrides file, `--python` and each option mapped to its flag. A receipt
+without constraints (for example a plain `graphifyy[mcp,sql]` install) cannot be restored byte
+for byte, because replay resolves the newest versions of whatever its requirement does not pin;
+the rollback plan says so in a note. A receipt with an absolute `exclude-newer` timestamp is
+replayed with that timestamp, which differs from the relative span uv now records.
 Installing from a receipt that lacked `--python` also lacks it on replay; the tool's recorded
 interpreter is kept by not passing `--python`, so the receipt keeps its shape.
 
@@ -66,8 +66,10 @@ interpreter is kept by not passing `--python`, so the receipt keeps its shape.
 An npm global is one version: upgrade installs `name@target`, rollback installs `name@previous`;
 `--allow-scripts <name>` is passed only when the catalog entry sets `allow_scripts`. A mise tool
 is a requested version in the global config: upgrade runs `mise use --global name@<latest or
-target>`, rollback requests the saved `requested_version`; verify reads rows back and, for
-rollback, compares the config file's SHA-256 with the saved copy. A mise tool whose publish time
+target>`, rollback requests the saved `requested_version`, or the saved installed version when
+that request was `latest` (requesting `latest` again would resolve the new latest); verify reads
+rows back and, for rollback, compares the installed version and, unless the request was `latest`,
+the config file's SHA-256 with the saved copy. A mise tool whose publish time
 cannot be read (a core tool with no GitHub or npm source) gets no `published` value and fails the
 age gate unless exempted or acknowledged.
 
@@ -104,3 +106,33 @@ Land through ETHOS, publish to GitHub, reinstall the installed `toolchain` uv to
 accepted checkout, add `~/.local/state/toolchain-management` to the backup sources, then run the
 three channel rehearsals: `plan upgrade`, present the plan, apply after the owner's yes, then
 `plan rollback` and apply, comparing the receipt or config bytes.
+
+## Review answers
+
+An independent review of the whole change (a fresh read-only session, 2026-12-19) found four
+must-fix, twelve should-fix and four nice-to-have items. The must-fix and should-fix items are
+fixed in the change, with these design-level answers:
+
+1. Rollback read the saved files from `before/`, where apply writes them, and recorded each
+   action's `state` from its before state.
+2. `mise.global_config` lists from the home directory, so a project `mise.toml` is never taken
+   for the global config.
+3. A mise rollback of a `latest` entry asks for the saved version (D5); the spec delta says so.
+4. `apply` writes `receipt.json` with every action `not_run` before the first command, updates
+   it after each action with that action's own start and finish times, keeps `catalog_followup`
+   for every action that ran, turns a malformed plan and a verify error into reported failures
+   instead of a traceback, and records the npm rollback's fresh observation.
+5. The uv rollback note is stated for receipts without constraints (D4); the proof-bound and
+   coordinate gates look only at upgrade actions; the CLI's `--catalog` and `--json` survive the
+   `up` and `rb` subcommands; two CLI tests that sat after the `__main__` guard now run.
+
+Findings not fixed, with their reason:
+
+- A young target that names an advisory passes the age gate (D6, from the approved design).
+  Recorded here as a risk: if advisories should block instead, that is a new decision.
+- A uv tool installed with a version spec in its requirement is planned as if it were unpinned,
+  and the catalog follow-up does not name it. The tools on this host use plain requirements;
+  a spec-pinned tool needs a decision on how the catalog records the spec.
+- A receipt id to the second can collide for two applies in the same second; apply also cannot
+  tell a changed line ending from a changed file in an unchanged check. Neither arises at the
+  one-person, one-apply-at-a-time load of this host.

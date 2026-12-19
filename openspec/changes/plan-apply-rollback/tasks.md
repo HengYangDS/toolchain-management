@@ -51,8 +51,8 @@
 
 - [x] 7.1 Run `mise run check`; done when the suite, coverage, OpenSpec validation and Prettier
       pass.
-- [ ] 7.2 Have a reviewer who has not seen the Change review the whole diff; done when each
-      finding is answered in code or in this design.
+- [x] 7.2 Have a reviewer who has not seen the Change review the whole diff; done when each
+      finding is answered in code or in this design (reported 2026-12-19; answers in the design).
 - [ ] 7.3 Rehearse one upgrade and its rollback on this host through `plan` and `apply` for uv
       (a pinned tool), npm and mise; done when each rollback restores the saved receipt or config
       byte for byte and the evidence is named in the handoff.

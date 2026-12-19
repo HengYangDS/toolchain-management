@@ -101,10 +101,6 @@ class Cli(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("homebrew: cannot be read: broken", out)
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_plan_needs_a_state_dir_and_finds_nothing_to_do(self):
         args = ("plan", "upgrade", "--catalog", str(self.root))
         code, _, err = self.call(*args)
@@ -151,3 +147,7 @@ if __name__ == "__main__":
         code, _, err = self.call(*args, replies=replies)
         self.assertEqual(code, 2)
         self.assertIn("cannot apply", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

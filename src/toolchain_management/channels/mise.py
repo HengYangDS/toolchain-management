@@ -69,9 +69,12 @@ def use_command(name: str, version: str) -> list[str]:
 
 
 def global_config(run: Runner) -> Path:
-    """The global config file mise writes, read from mise itself."""
+    """The global config file mise writes, listed from the home directory to skip project files."""
     files = json.loads(
-        checked(run(["mise", "config", "ls", "--json"], DEFAULT_TIMEOUT, None), "mise config ls")
+        checked(
+            run(["mise", "-C", str(Path.home()), "config", "ls", "--json"], DEFAULT_TIMEOUT, None),
+            "mise config ls",
+        )
         or "[]"
     )
     for item in files:

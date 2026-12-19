@@ -143,6 +143,7 @@ class ApplyFlow(unittest.TestCase):
         self.assertEqual(receipt["actor"], "host-supply-chain")
         (action,) = receipt["actions"]
         self.assertEqual((action["key"], action["status"], action["exit"]), ("npm:oh", "ok", 0))
+        self.assertEqual(action["state"], {"installed": "1.0.0"})
         self.assertEqual(action["verify"], {"ok": True, "detail": "oh 2.0.0"})
         self.assertIn("added 1 package", action["stdout"])
         self.assertEqual(receipt["checks"][0]["ok"], True)
@@ -379,7 +380,7 @@ class Verify(unittest.TestCase):
         }
         replies = {
             ("mise", "ls"): (0, json.dumps(rows), ""),
-            ("mise", "config"): (
+            ("mise", "-C"): (
                 0,
                 json.dumps([{"path": str(config), "tools": {"github:a/b": "0.31.0"}}]),
                 "",

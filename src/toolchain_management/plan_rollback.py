@@ -6,7 +6,6 @@ from pathlib import Path
 
 from toolchain_management.channels import mise, npm, uv
 from toolchain_management.plan import Env, PlanError, sha
-from toolchain_management.requirements import normalize_name
 
 
 def _rollback(env: Env, request: dict, work: Path, observations: dict, actions: list[dict]) -> None:
@@ -21,18 +20,20 @@ def _rollback(env: Env, request: dict, work: Path, observations: dict, actions: 
         raise PlanError(f"receipt {receipt_id} has no action that ran")
     observations["rollback"] = {"receipt": receipt_id, "status": record.get("status")}
     for item in reversed(ran):
-        action = _rollback_action(env, folder, item, work)
+        action = _rollback_action(env, folder, item, work, observations)
         if action:
             actions.append(action)
 
 
-def _rollback_action(env: Env, folder: Path, item: dict, work: Path) -> dict | None:
+def _rollback_action(
+    env: Env, folder: Path, item: dict, work: Path, observations: dict
+) -> dict | None:
     channel, name = item["channel"], item["name"]
     key = f"{channel}:{name}"
     if channel == "uv":
         return _uv_rollback(env, folder, item, work, key)
     if channel == "npm":
-        return _npm_rollback(env, folder, item, key)
+        return _npm_rollback(env, folder, item, key, observations)
     if channel == "mise":
         return _mise_rollback(env, folder, item, key)
     raise PlanError(f"no rollback for channel {channel!r}")
@@ -40,8 +41,9 @@ def _rollback_action(env: Env, folder: Path, item: dict, work: Path) -> dict | N
 
 def _uv_rollback(env: Env, folder: Path, item: dict, work: Path, key: str) -> dict:
     name = item["name"]
-    saved_text = (folder / "uv" / name / "uv-receipt.toml").read_text(encoding="utf-8")
-    saved_freeze = (folder / "uv" / name / "freeze.txt").read_text(encoding="utf-8")
+    before = folder / "before" / "uv" / name
+    saved_text = (before / "uv-receipt.toml").read_text(encoding="utf-8")
+    saved_freeze = (before / "freeze.txt").read_text(encoding="utf-8")
     saved = tomllib.loads(saved_text)
     tool = saved.get("tool", {})
     options = tool.get("options", {})
@@ -63,18 +65,10 @@ def _uv_rollback(env: Env, folder: Path, item: dict, work: Path, key: str) -> di
     current_text = receipt_file.read_text(encoding="utf-8") if receipt_file.is_file() else ""
     current_freeze = uv.freeze(env.run, uv.tool_python(tools_folder, name))
     extra = []
-    main = next(
-        (
-            r
-            for r in tool.get("requirements", [])
-            if normalize_name(r.get("name", "")) == normalize_name(name)
-        ),
-        {},
-    )
-    if not tool.get("constraints") and not str(main.get("specifier", "")).startswith("=="):
+    if not tool.get("constraints"):
         extra.append(
-            "the saved receipt pins neither its requirement nor its closure; "
-            "replay resolves the newest versions"
+            "the saved receipt has no constraints; replay resolves the newest versions of "
+            "whatever its requirement does not pin"
         )
     return {
         "channel": "uv",
@@ -104,11 +98,13 @@ def _uv_rollback(env: Env, folder: Path, item: dict, work: Path, key: str) -> di
     }
 
 
-def _npm_rollback(env: Env, folder: Path, item: dict, key: str) -> dict:
+def _npm_rollback(env: Env, folder: Path, item: dict, key: str, observations: dict) -> dict:
     del folder
     name = item["name"]
     executable = npm.executable(env.catalog.entries("mise"), env.run)
     prefix = npm.prefix(executable, env.run)
+    installed = npm.installed(executable, env.run)
+    observations["npm"] = {"executable": executable, "prefix": prefix, "installed": installed}
     entry = next((e for e in env.catalog.entries("npm") if e["name"] == name), None)
     allow = bool(entry.get("allow_scripts")) if entry else False
     return {
@@ -128,7 +124,7 @@ def _npm_rollback(env: Env, folder: Path, item: dict, key: str) -> dict:
 
 def _mise_rollback(env: Env, folder: Path, item: dict, key: str) -> dict:
     name = item["name"]
-    saved_config = (folder / "mise" / "config.toml").read_text(encoding="utf-8")
+    saved_config = (folder / "before" / "mise" / "config.toml").read_text(encoding="utf-8")
     state = item.get("state") or {}
     requested = str(state.get("requested", ""))
     if not requested:
@@ -138,6 +134,17 @@ def _mise_rollback(env: Env, folder: Path, item: dict, key: str) -> dict:
     current = rows[0] if rows else {}
     config = mise.global_config(env.run)
     current_config = config.read_text(encoding="utf-8") if config.is_file() else ""
+    # A "latest" request would resolve the new latest again; roll back to the saved version.
+    exact = requested != "latest"
+    wanted = requested if exact else str(item.get("from"))
+    verify = {"installed": item.get("from"), "requested": wanted, "name": name}
+    notes = []
+    if exact:
+        verify["config_sha256"] = sha(saved_config)
+    else:
+        notes.append(
+            f"the saved request was latest; the config entry changes from latest to {wanted}"
+        )
     return {
         "channel": "mise",
         "kind": "rollback",
@@ -145,13 +152,8 @@ def _mise_rollback(env: Env, folder: Path, item: dict, key: str) -> dict:
         "name": name,
         "from": current.get("version", item.get("to")),
         "to": item.get("from"),
-        "command": mise.use_command(name, requested),
-        "verify": {
-            "installed": item.get("from"),
-            "requested": requested,
-            "config_sha256": sha(saved_config),
-            "name": name,
-        },
+        "command": mise.use_command(name, wanted),
+        "verify": verify,
         "in_use_paths": [str(current["install_path"])] if current.get("install_path") else [],
         "before": {
             "files": {"mise/config.toml": current_config},
@@ -160,5 +162,5 @@ def _mise_rollback(env: Env, folder: Path, item: dict, key: str) -> dict:
                 "requested": current.get("requested_version"),
             },
         },
-        "notes": [],
+        "notes": notes,
     }

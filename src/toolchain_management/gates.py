@@ -113,8 +113,8 @@ def evaluate(
         _follows(catalog, actions, upgrades),
         _age(upgrades, now, age_hours, acks, owner_words),
         _in_use(actions, acks, run),
-        _proof_bound(policy, actions, acks),
-        _coordinate(policy, actions, acks),
+        _proof_bound(policy, upgrades, acks),
+        _coordinate(policy, upgrades, acks),
     ]
 
 

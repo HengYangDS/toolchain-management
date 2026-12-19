@@ -9,7 +9,7 @@ import hashlib
 import json
 import time
 import tomllib
-from datetime import UTC
+from datetime import UTC, datetime
 from pathlib import Path
 
 from toolchain_management import gates
@@ -47,9 +47,9 @@ def load(env: Env, ref: str) -> dict:
         path = matches[0]
     try:
         stored = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
+        recomputed = planning.digest(_parts(stored))
+    except (OSError, ValueError, KeyError, TypeError) as error:
         raise ApplyError(f"plan {path} cannot be read: {error}") from error
-    recomputed = planning.digest(_parts(stored))
     if recomputed != stored.get("digest"):
         raise ApplyError(f"plan {path} is altered: digest {stored.get('digest')} != {recomputed}")
     return stored
@@ -59,12 +59,23 @@ def snapshot(paths: list[str]) -> dict[str, str | None]:
     found: dict[str, str | None] = {}
     for raw in paths:
         path = Path(raw).expanduser()
-        found[raw] = _sha(path.read_text(encoding="utf-8")) if path.is_file() else None
+        found[raw] = _sha_bytes(path.read_bytes()) if path.is_file() else None
     return found
 
 
+def _sha_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
 def verify(env: Env, action: dict) -> tuple[bool, str]:
-    """Read the host back and check what the action promised."""
+    """Read the host back and check what the action promised; a failed read is a failed verify."""
+    try:
+        return _verify(env, action)
+    except (OSError, RuntimeError, ValueError, KeyError) as error:
+        return False, f"cannot verify: {error}"
+
+
+def _verify(env: Env, action: dict) -> tuple[bool, str]:
     want = action["verify"]
     channel = action["channel"]
     if channel == "uv":
@@ -202,30 +213,32 @@ def run(
         "finished_at": None,
         "status": "running",
         "gates": results,
-        "actions": [],
+        "actions": [
+            {
+                "key": item["key"],
+                "channel": item["channel"],
+                "kind": item["kind"],
+                "name": item["name"],
+                "from": item.get("from"),
+                "to": item.get("to"),
+                "state": (item.get("before") or {}).get("state"),
+                "command": item["command"],
+                "status": "not_run",
+            }
+            for item in actions
+        ],
         "checks": [],
         "catalog_followup": [],
     }
-    for item in actions:
-        entry = {
-            "key": item["key"],
-            "channel": item["channel"],
-            "kind": item["kind"],
-            "name": item["name"],
-            "from": item.get("from"),
-            "to": item.get("to"),
-            "state": item.get("state"),
-            "command": item["command"],
-            "status": "not_run",
-        }
-        record["actions"].append(entry)
+    _write(folder, record)
+    for item, entry in zip(actions, record["actions"], strict=True):
         if record["status"] != "running":
             continue
         entry["status"] = "running"
         mark = time.monotonic()
         code, out, err = env.run(item["command"], ACTION_TIMEOUT, gates.ACTION_ENV)
         entry.update(
-            started_at=env.now.astimezone(UTC).isoformat(timespec="seconds"),
+            started_at=datetime.now(UTC).isoformat(timespec="seconds"),
             seconds=round(time.monotonic() - mark, 1),
             exit=code,
             stdout=out[-8000:],
@@ -241,6 +254,11 @@ def run(
             if not ok:
                 record["status"] = "verify_failed"
         _write(folder, record)
+    record["catalog_followup"] = [
+        item["catalog_followup"]
+        for item, entry in zip(actions, record["actions"], strict=True)
+        if item.get("catalog_followup") and entry["status"] != "not_run"
+    ]
     if record["status"] == "running":
         for check, before in applicable:
             result = _run_check(check, before)
@@ -249,10 +267,7 @@ def run(
                 record["status"] = "check_failed"
         if record["status"] == "running":
             record["status"] = "ok"
-            record["catalog_followup"] = [
-                item["catalog_followup"] for item in actions if item.get("catalog_followup")
-            ]
-    record["finished_at"] = env.now.astimezone(UTC).isoformat(timespec="seconds")
+    record["finished_at"] = datetime.now(UTC).isoformat(timespec="seconds")
     _write(folder, record)
     record["receipt_dir"] = str(folder)
     return record

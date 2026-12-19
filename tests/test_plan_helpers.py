@@ -214,7 +214,7 @@ class UvHelpers(unittest.TestCase):
         )
         self.assertEqual(mise.excludes(fake_run({("mise", "settings"): (0, "oops", "")})), [])
         with self.assertRaises(RuntimeError):
-            mise.global_config(fake_run({("mise", "config"): (0, "[]", "")}))
+            mise.global_config(fake_run({("mise", "-C"): (0, "[]", "")}))
         releases = lambda path: [{"tag_name": "v0.31.0", "published_at": OLD}]  # noqa: E731
         self.assertEqual(
             mise.publish_time(lambda u: {"time": {"2.0.0": OLD}}, releases, "github:a/b", "0.31.0"),

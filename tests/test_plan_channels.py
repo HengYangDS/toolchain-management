@@ -89,7 +89,7 @@ class OtherChannels(unittest.TestCase):
             ("mise", "ls"): (0, json.dumps(rows), ""),
             ("mise", "latest"): (0, "0.30.0\n0.31.0\n", ""),
             ("mise", "settings"): (0, json.dumps(list(exclude)), ""),
-            ("mise", "config"): (
+            ("mise", "-C"): (
                 0,
                 json.dumps(
                     [
@@ -163,7 +163,7 @@ class OtherChannels(unittest.TestCase):
                 ),
                 ("mise", "latest"): (0, "0.31.0\n", ""),
                 ("mise", "settings"): (0, "[]", ""),
-                ("mise", "config"): (0, json.dumps([{"path": "/c", "tools": {"a": "1"}}]), ""),
+                ("mise", "-C"): (0, json.dumps([{"path": "/c", "tools": {"a": "1"}}]), ""),
             },
         )
         self.assertEqual(
@@ -180,13 +180,45 @@ class OtherChannels(unittest.TestCase):
     def test_mise_rollback_restores_config_and_request(self):
         state = self.root / "state"
         folder = state / "receipts" / "r3"
-        (folder / "mise").mkdir(parents=True)
-        saved = '[tools]\n"github:x/y" = "latest"\n'
-        (folder / "mise" / "config.toml").write_text(saved, encoding="utf-8")
+        (folder / "before" / "mise").mkdir(parents=True)
+        saved = '[tools]\n"github:x/y" = "0.30.0"\n'
+        (folder / "before" / "mise" / "config.toml").write_text(saved, encoding="utf-8")
         (folder / "receipt.json").write_text(
             json.dumps(
                 {
                     "id": "r3",
+                    "actions": [
+                        {
+                            "channel": "mise",
+                            "name": "github:x/y",
+                            "from": "0.30.0",
+                            "to": "0.31.0",
+                            "state": {"installed": "0.30.0", "requested": "0.30.0"},
+                            "status": "ok",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        env, _ = self.mise_env()
+        action = plan.build(env, {"kind": "rollback", "receipt": "r3"})["actions"][0]
+        self.assertEqual(action["command"], ["mise", "use", "--global", "github:x/y@0.30.0"])
+        self.assertEqual(action["verify"]["config_sha256"], plan.sha(saved))
+        self.assertEqual(action["verify"]["requested"], "0.30.0")
+        self.assertEqual(action["to"], "0.30.0")
+
+    def test_mise_rollback_of_a_latest_entry_asks_for_the_saved_version(self):
+        state = self.root / "state"
+        folder = state / "receipts" / "r4"
+        (folder / "before" / "mise").mkdir(parents=True)
+        (folder / "before" / "mise" / "config.toml").write_text(
+            '[tools]\n"github:x/y" = "latest"\n', encoding="utf-8"
+        )
+        (folder / "receipt.json").write_text(
+            json.dumps(
+                {
+                    "id": "r4",
                     "actions": [
                         {
                             "channel": "mise",
@@ -202,11 +234,8 @@ class OtherChannels(unittest.TestCase):
             encoding="utf-8",
         )
         env, _ = self.mise_env()
-        action = plan.build(env, {"kind": "rollback", "receipt": "r3"})["actions"][0]
-        self.assertEqual(action["command"], ["mise", "use", "--global", "github:x/y@latest"])
-        self.assertEqual(action["verify"]["config_sha256"], plan.sha(saved))
-        self.assertEqual(action["to"], "0.30.0")
-
-
-if __name__ == "__main__":
-    unittest.main()
+        action = plan.build(env, {"kind": "rollback", "receipt": "r4"})["actions"][0]
+        self.assertEqual(action["command"], ["mise", "use", "--global", "github:x/y@0.30.0"])
+        self.assertEqual(action["verify"]["requested"], "0.30.0")
+        self.assertNotIn("config_sha256", action["verify"])
+        self.assertTrue(any("latest" in note for note in action["notes"]))

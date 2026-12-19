@@ -170,7 +170,7 @@ class UvPlan(unittest.TestCase):
     def test_rollback_replays_the_saved_receipt(self):
         state = self.root / "state"
         folder = state / "receipts" / "r1"
-        (folder / "uv" / "alpha").mkdir(parents=True)
+        (folder / "before" / "uv" / "alpha").mkdir(parents=True)
         saved = (
             "[tool]\nrequirements = "
             + toml_value([{"name": "alpha", "specifier": "==1.0.0"}])
@@ -178,8 +178,8 @@ class UvPlan(unittest.TestCase):
             + toml_value([{"name": "beta", "specifier": "==1.0.0"}])
             + '\npython = "/usr/bin/python3"\n[tool.options]\nlink-mode = "clone"\n'
         )
-        (folder / "uv" / "alpha" / "uv-receipt.toml").write_text(saved, encoding="utf-8")
-        (folder / "uv" / "alpha" / "freeze.txt").write_text(
+        (folder / "before" / "uv" / "alpha" / "uv-receipt.toml").write_text(saved, encoding="utf-8")
+        (folder / "before" / "uv" / "alpha" / "freeze.txt").write_text(
             "alpha==1.0.0\nbeta==1.0.0\n", encoding="utf-8"
         )
         (folder / "receipt.json").write_text(
@@ -230,13 +230,14 @@ class UvPlan(unittest.TestCase):
     def test_unpinned_receipt_rollback_says_it_cannot_be_byte_exact(self):
         state = self.root / "state"
         folder = state / "receipts" / "r2"
-        (folder / "uv").mkdir(parents=True)
-        (folder / "uv" / "alpha").mkdir(parents=True)
-        (folder / "uv" / "alpha" / "uv-receipt.toml").write_text(
+        (folder / "before" / "uv" / "alpha").mkdir(parents=True)
+        (folder / "before" / "uv" / "alpha" / "uv-receipt.toml").write_text(
             "[tool]\nrequirements = " + toml_value([{"name": "alpha", "extras": ["mcp"]}]) + "\n",
             encoding="utf-8",
         )
-        (folder / "uv" / "alpha" / "freeze.txt").write_text("alpha==2.0.0\n", encoding="utf-8")
+        (folder / "before" / "uv" / "alpha" / "freeze.txt").write_text(
+            "alpha==2.0.0\n", encoding="utf-8"
+        )
         (folder / "receipt.json").write_text(
             json.dumps(
                 {
@@ -258,5 +259,5 @@ class UvPlan(unittest.TestCase):
             self.root, {"uv": [{"name": "alpha"}]}, replies=self.replies, writes=self.writes
         )
         action = plan.build(env, {"kind": "rollback", "receipt": "r2"})["actions"][0]
-        self.assertTrue(any("pins neither" in note for note in action["notes"]))
+        self.assertTrue(any("has no constraints" in note for note in action["notes"]))
         self.assertNotIn("--constraints", action["command"])

@@ -36,6 +36,10 @@ def parser() -> argparse.ArgumentParser:
     common.add_argument("--catalog", help="the catalog directory; default: the configuration file")
     report = argparse.ArgumentParser(add_help=False, parents=[common])
     report.add_argument("--json", action="store_true", help="print JSON instead of the report")
+    # Sub-verbs accept the same flags after the verb without resetting what "plan" parsed.
+    report_sub = argparse.ArgumentParser(add_help=False)
+    report_sub.add_argument("--catalog", default=argparse.SUPPRESS, help="the catalog directory")
+    report_sub.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     verbs.add_parser("status", parents=[report], help="the catalog, a reconcile summary, owners")
     rec = verbs.add_parser("reconcile", parents=[report], help="declared against installed")
     rec.add_argument("--channel", action="append", choices=tuple(catalog.CHANNELS))
@@ -49,11 +53,11 @@ def parser() -> argparse.ArgumentParser:
     )
     requests = p.add_subparsers(dest="request", required=True, metavar="{upgrade,rollback}")
     up = requests.add_parser(
-        "upgrade", parents=[report], help="upgrade named tools or all outdated"
+        "upgrade", parents=[report_sub], help="upgrade named tools or all outdated"
     )
     up.add_argument("targets", nargs="*", metavar="channel:name")
     up.add_argument("--package", action="append", default=[], help="also move this uv package")
-    rb = requests.add_parser("rollback", parents=[report], help="plan the undo of a receipt")
+    rb = requests.add_parser("rollback", parents=[report_sub], help="plan the undo of a receipt")
     rb.add_argument("receipt", help="receipt id under <state_dir>/receipts/")
     ap = verbs.add_parser("apply", parents=[report], help="run a plan after its gates pass")
     ap.add_argument("plan", help="plan file, digest or digest prefix")

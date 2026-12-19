@@ -168,7 +168,8 @@ repository.
 `toolchain plan rollback <receipt>` SHALL build rollback actions from the receipt's actions that
 ran, in reverse order, using the saved before files. A uv rollback SHALL replay the saved receipt
 with its constraints and options; an npm rollback SHALL install the previous version; a mise
-rollback SHALL request the previous requested version.
+rollback SHALL request the previous requested version, or, when that request was `latest`, the
+saved installed version, because requesting `latest` again would resolve the new latest.
 
 #### Scenario: A receipt that ran nothing has no rollback
 
@@ -177,10 +178,21 @@ rollback SHALL request the previous requested version.
 
 ### Requirement: Each channel's rollback is verified after it runs
 
-A uv rollback SHALL verify the installed version and that the receipt and freeze are
-byte-identical to the saved files, and the plan SHALL note a saved receipt that pins neither its
-requirement nor its closure. A mise rollback SHALL verify that the global config's SHA-256 equals
-the saved config's and that the previous requested version is restored.
+A uv rollback SHALL verify the installed version, the receipt and the freeze bytes. A mise
+rollback SHALL verify the installed version and the global config bytes, except that a `latest`
+request verifies the requested version instead.
+
+#### Scenario: A rollback checks the host after it runs
+
+- **WHEN** a rollback action's command succeeds
+- **THEN** the apply verifies the installed version and the saved receipt, freeze or config
+  bytes before it marks the action `ok`
+
+### Requirement: A rollback plan notes what cannot be restored exactly
+
+The plan SHALL note a uv receipt without constraints, because replay resolves the newest
+versions of whatever its requirement does not pin, and a mise `latest` request, whose config
+entry changes from `latest` to the saved version.
 
 #### Scenario: A pinned uv tool is rolled back
 
@@ -193,3 +205,9 @@ the saved config's and that the previous requested version is restored.
 - **WHEN** a receipt holds the mise global config and the previous requested version
 - **THEN** the rollback runs `mise use --global <tool>@<previous requested>` and verifies the
   config bytes and the installed version
+
+#### Scenario: A mise `latest` entry is rolled back
+
+- **WHEN** the saved request was `latest`
+- **THEN** the rollback runs `mise use --global <tool>@<saved version>`, verifies the installed
+  version and the requested version, and the plan notes the config change from `latest`

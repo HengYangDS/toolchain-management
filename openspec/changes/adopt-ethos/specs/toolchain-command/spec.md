@@ -21,9 +21,10 @@ verb makes is the census's refresh of Homebrew metadata under the host catalog's
 ### Requirement: Output and exit codes are the same contract on every verb
 
 Every verb except `export` SHALL print a short English report, or with `--json` one JSON object
-holding the same result. The exit code SHALL be 0 when there is nothing to report, 1 when there is
-a finding or a channel could not be read, and 2 for a usage error or a catalog that cannot be
-loaded.
+holding the same result. The exit code SHALL be 1 when a channel could not be read, and for
+`reconcile` and `status` also when the host differs from the catalog; 2 for a usage error or a
+catalog that cannot be loaded; and 0 otherwise. Newer versions are the census's result, not a
+finding.
 
 #### Scenario: One channel cannot be read
 

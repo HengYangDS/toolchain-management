@@ -1,0 +1,106 @@
+"""The command line: catalog discovery, actor gating and exit codes, with the host replaced."""
+
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from support import runner, write_catalog
+
+from toolchain_management import cli
+
+
+class Cli(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = write_catalog(Path(self.folder.name) / "catalog", {"taps": [{"name": "a/b"}]})
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def call(
+        self, *argv: str, replies: dict | None = None, calls: list | None = None
+    ) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        run = runner(replies or {}, calls)
+        with (
+            mock.patch("toolchain_management.process.run", run),
+            mock.patch("toolchain_management.process.fetch_json", lambda url: {}),
+            mock.patch("toolchain_management.process.gh_json", lambda path: []),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = cli.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_catalog_that_cannot_be_loaded_is_a_usage_error(self):
+        (self.root / "policy.toml").write_text("[age]\nsource = 1\n", encoding="utf-8")
+        code, _, err = self.call("reconcile", "--catalog", str(self.root))
+        self.assertEqual(code, 2)
+        self.assertIn("cannot load the catalog: policy.toml:", err)
+
+    def test_the_configuration_file_names_the_catalog(self):
+        config = Path(self.folder.name) / "xdg" / "toolchain-management"
+        config.mkdir(parents=True)
+        (config / "config.toml").write_text('catalog = "../../catalog"\n', encoding="utf-8")
+        with mock.patch.dict("os.environ", {"XDG_CONFIG_HOME": str(config.parent)}):
+            code, out, _ = self.call("export", "brewfile")
+        self.assertEqual(code, 0)
+        self.assertIn('tap "a/b"\n', out)
+
+    def test_reconcile_exits_one_when_the_host_differs(self):
+        args = ("reconcile", "--catalog", str(self.root), "--channel", "tap")
+        self.assertEqual(self.call(*args, replies={("brew", "tap"): (0, "a/b\n", "")})[0], 0)
+        code, out, _ = self.call(*args, "--json", replies={("brew", "tap"): (0, "", "")})
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["channels"]["tap"]["missing"], ["a/b"])
+
+    def test_status_exits_one_when_a_channel_differs(self):
+        replies = {(): (1, "", "not installed")}
+        code, out, _ = self.call("status", "--catalog", str(self.root), replies=replies)
+        self.assertEqual(code, 1)
+        self.assertIn("Owned elsewhere:", out)
+
+    def census(self, *extra: str, calls: list | None = None, age=(0, "24h\n", "")):
+        replies = {
+            ("mise", "settings"): age,
+            ("brew", "update"): (0, "", ""),
+            ("brew", "outdated"): (0, '{"formulae": [], "casks": []}', ""),
+        }
+        return self.call(
+            "census",
+            "--catalog",
+            str(self.root),
+            "--channel",
+            "homebrew",
+            *extra,
+            replies=replies,
+            calls=calls,
+        )
+
+    def test_census_refreshes_only_for_a_declared_actor(self):
+        calls = []
+        self.assertEqual(self.census("--actor", "host-supply-chain", calls=calls)[0], 0)
+        self.assertIn(["brew", "update", "--quiet"], calls)
+        calls.clear()
+        code, out, err = self.census("--actor", "someone", "--json", calls=calls)
+        self.assertEqual(code, 0)
+        self.assertNotIn(["brew", "update", "--quiet"], calls)
+        self.assertIn("someone is not in execution.actors", err)
+        self.assertFalse(json.loads(out)["channels"]["homebrew"]["refreshed"])
+
+    def test_census_exit_codes(self):
+        self.assertEqual(self.census(age=(1, "", "no mise"))[0], 1)
+        replies = {("mise", "settings"): (0, "24h\n", ""), ("brew", "outdated"): (1, "", "broken")}
+        code, out, _ = self.call(
+            "census", "--catalog", str(self.root), "--channel", "homebrew", replies=replies
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("homebrew: cannot be read: broken", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,25 @@
+---
+subject: toolchain-management:docs:decisions
+role: index
+state: canonical
+relations:
+  part_of: ../README.md
+---
+
+# Decision Records
+
+Purpose: list the decision records of toolchain-management by number, with the status of each and
+the day it was decided.
+
+See also: the Docs Registry contract that `ethos status --json` names among the documentation
+sources; it fixes this page's form and the metadata, body and marks of each record.
+
+| Record                                                                                            | Status   | Date       |
+| ------------------------------------------------------------------------------------------------- | -------- | ---------- |
+| [DR-0001: One declaration, native channels, a read-only reconcile](dr-0001-one-declaration.md)    | Accepted | 2026-12-17 |
+| [DR-0002: Nix is deferred](dr-0002-nix-deferred.md)                                               | Accepted | 2026-12-17 |
+| [DR-0003: A governed product that changes software only after a yes](dr-0003-governed-product.md) | Accepted | 2026-12-19 |
+
+Accepted: in force. Superseded: a later record replaced it whole. Deprecated: no longer in force,
+with no successor. Rejected: a ruling not to adopt, in force. A record that updates another
+replaces or adds to a marked part of it.

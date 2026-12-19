@@ -19,7 +19,7 @@ command that replaces the two scripts.
   path, name or decision; the two it holds today (the npm runtime's exclusion and which `npm`
   runs) are derived from the catalog.
 - **BREAKING** The root `Brewfile` and `Brewfile.uv` are no longer tracked; `toolchain export
-  brewfile | brewfile-uv` prints them.
+brewfile | brewfile-uv` prints them.
 - **BREAKING** The census drops its `skills` channel: Skills belong to the SKILLS session and are
   listed under the sources owned elsewhere.
 - **BREAKING** The census runs `brew update` only for an actor the policy declares; any other

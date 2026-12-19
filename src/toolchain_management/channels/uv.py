@@ -1,0 +1,138 @@
+"""uv tools, read from `uv tool list` and each tool's receipt."""
+
+import json
+import re
+import tomllib
+from pathlib import Path
+
+from toolchain_management.channels import candidate, catalog_holds, compare, published_or_note
+from toolchain_management.process import DEFAULT_TIMEOUT, Fetcher, Runner, checked
+from toolchain_management.requirements import (
+    expand_file_urls,
+    file_url,
+    normalize_name,
+    normalize_requirement,
+    requirement_text,
+    resolve,
+)
+
+CENSUS_TIMEOUT = 180
+TOOL_LINE = re.compile(r"^(\S+) v(\S+)(?: \[required: (.*)\])?$")
+OUTDATED_LINE = re.compile(r"^(\S+) v(\S+) \[latest: (\S+)\]")
+
+
+def tool_dir(run: Runner) -> Path:
+    return Path(checked(run(["uv", "tool", "dir"], 30, None), "uv tool dir").strip())
+
+
+def receipt_requirements(folder: Path, name: str) -> list[dict] | None:
+    path = folder / name / "uv-receipt.toml"
+    if not path.is_file():
+        return None
+    with path.open("rb") as handle:
+        return tomllib.load(handle).get("tool", {}).get("requirements", [])
+
+
+def parse_tools(text: str) -> dict[str, str]:
+    tools = {}
+    for line in text.splitlines():
+        match = TOOL_LINE.match(line) if line.strip() and not line.startswith("- ") else None
+        if match:
+            tools[match[1]] = match[2]
+    return tools
+
+
+def reconcile(entries: tuple[dict, ...], base: Path, run: Runner) -> dict:
+    """Declared tools against the installed ones and their receipts."""
+    listing = checked(
+        run(["uv", "tool", "list", "--show-version-specifiers"], DEFAULT_TIMEOUT, None),
+        "uv tool list",
+    )
+    folder = tool_dir(run)
+    by_norm = {normalize_name(name): name for name in parse_tools(listing)}
+    mismatches = []
+    for entry in entries:
+        key = normalize_name(entry["name"])
+        if key in by_norm:
+            difference = _difference(entry, receipt_requirements(folder, by_norm[key]), base)
+            if difference:
+                mismatches.append(difference)
+    result = compare([normalize_name(entry["name"]) for entry in entries], sorted(by_norm))
+    result["mismatch"] = mismatches
+    return result
+
+
+def _difference(entry: dict, requirements: list[dict] | None, base: Path) -> dict | None:
+    name = entry["name"]
+    if requirements is None:
+        return {"name": name, "declared": "receipt", "installed": "no uv-receipt.toml"}
+    key = normalize_name(name)
+    main = next((r for r in requirements if normalize_name(r.get("name", "")) == key), None)
+    declared = {"name": name, "extras": entry.get("extras"), "specifier": entry.get("spec")}
+    if entry.get("path"):
+        declared["path"] = str(resolve(entry["path"], base))
+    declared_main = requirement_text(declared)
+    installed_main = requirement_text(main) if main else "missing"
+    declared_with = sorted(
+        normalize_requirement(expand_file_urls(w, base)) for w in entry.get("with", [])
+    )
+    installed_with = sorted(
+        requirement_text(r) for r in requirements if normalize_name(r.get("name", "")) != key
+    )
+    declared_parts, installed_parts = [], []
+    if declared_main != installed_main:
+        declared_parts.append("requirement " + declared_main)
+        installed_parts.append("requirement " + installed_main)
+    if declared_with != installed_with:
+        declared_parts.append("with " + json.dumps(declared_with, ensure_ascii=False))
+        installed_parts.append("with " + json.dumps(installed_with, ensure_ascii=False))
+    if not declared_parts:
+        return None
+    return {
+        "name": name,
+        "declared": "; ".join(declared_parts),
+        "installed": "; ".join(installed_parts),
+    }
+
+
+def receipt_pins(requirements: list[dict], name: str) -> list[str]:
+    """The exact `==` pins a receipt keeps on the tool itself."""
+    return [
+        f"exact pin {r['specifier']}"
+        for r in requirements
+        if r.get("name") == name and str(r.get("specifier", "")).startswith("==")
+    ]
+
+
+def census(entries: tuple[dict, ...], run: Runner, fetch: Fetcher) -> list[dict]:
+    """Outdated tools with their PyPI upload time and holds."""
+    listing = checked(
+        run(["uv", "tool", "list", "--outdated"], CENSUS_TIMEOUT, None), "uv tool list"
+    )
+    folder = tool_dir(run)
+    reasons = catalog_holds(entries, normalize_name)
+    items = []
+    for line in listing.splitlines():
+        match = OUTDATED_LINE.match(line)
+        if not match:
+            continue
+        name, installed, latest = match.groups()
+        holds = receipt_pins(receipt_requirements(folder, name) or [], name)
+        if normalize_name(name) in reasons:
+            holds.append(reasons[normalize_name(name)])
+        item = candidate("uv", name, installed, latest, holds)
+        items.append(published_or_note(item, pypi_upload_time, fetch, name, latest))
+    return items
+
+
+def pypi_upload_time(fetch: Fetcher, name: str, version: str) -> str:
+    document = fetch(f"https://pypi.org/pypi/{name}/{version}/json")
+    return min(u["upload_time_iso_8601"] for u in document["urls"])  # type: ignore[index]
+
+
+def file_requirement(entry: dict, base: Path) -> str:
+    """The entry's main requirement as uv and `brew bundle` read it, with an absolute file URL."""
+    name = entry["name"] + ("[" + ",".join(entry["extras"]) + "]" if entry.get("extras") else "")
+    if entry.get("path"):
+        return name + " @ " + file_url(resolve(entry["path"], base))
+    return name + entry.get("spec", "")

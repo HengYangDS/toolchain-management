@@ -1,0 +1,246 @@
+"""The host catalog: declared software (`tools.toml`) and policy (`policy.toml`), checked."""
+
+import os
+import re
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from toolchain_management.requirements import SPEC, UV_NAME, file_refs, normalize_name, resolve
+
+# Each channel and the key of tools.toml that holds its entries, in report order.
+CHANNELS = {
+    "tap": "taps",
+    "formula": "formulae",
+    "cask": "casks",
+    "mas": "mas",
+    "go": "go",
+    "npm": "npm",
+    "uv": "uv",
+    "pnpm": "pnpm",
+    "mise": "mise",
+}
+
+FIELDS: dict[str, dict[str, type]] = {
+    "taps": {"name": str, "url": str, "trusted": bool},
+    "formulae": {
+        "name": str,
+        "desc": str,
+        "note": str,
+        "hold": str,
+        "restart_service": str,
+        "pin": bool,
+        "link": bool,
+        "trusted": bool,
+    },
+    "casks": {"name": str, "desc": str, "note": str, "hold": str, "trusted": bool, "args": dict},
+    "mas": {"name": str, "id": int},
+    "go": {"name": str},
+    "npm": {"name": str, "desc": str, "note": str, "hold": str},
+    "uv": {"name": str, "extras": list, "with": list, "spec": str, "path": str, "hold": str},
+    "pnpm": {"name": str},
+    "mise": {"name": str, "version": str},
+}
+
+AGE_SOURCE = re.compile(r"mise:[A-Za-z0-9_.]+")
+CONFIG_KEYS = {"catalog"}
+
+
+class CatalogError(ValueError):
+    """The catalog, or the configuration that names it, cannot be used."""
+
+
+@dataclass(frozen=True)
+class Unmanaged:
+    source: str
+    owner: str
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class Policy:
+    age_source: str
+    actors: tuple[str, ...]
+    unmanaged: tuple[Unmanaged, ...]
+
+
+@dataclass(frozen=True)
+class Catalog:
+    root: Path
+    tools: Mapping[str, tuple[dict, ...]]
+    policy: Policy
+
+    def entries(self, channel: str) -> tuple[dict, ...]:
+        return self.tools[channel]
+
+    def resolve(self, ref: str) -> Path:
+        return resolve(ref, self.root)
+
+
+def config_path(environ: Mapping[str, str]) -> Path:
+    base = environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "toolchain-management" / "config.toml"
+
+
+def locate(explicit: str | None, environ: Mapping[str, str]) -> Path:
+    """The catalog directory: `--catalog`, else `catalog` in the user configuration file."""
+    if explicit:
+        return resolve(explicit, Path.cwd())
+    path = config_path(environ)
+    try:
+        with path.open("rb") as handle:
+            config = tomllib.load(handle)
+    except FileNotFoundError:
+        raise CatalogError(f"no catalog: pass --catalog or set catalog in {path}") from None
+    unknown = set(config) - CONFIG_KEYS
+    if unknown:
+        raise CatalogError(f"{path}: unknown key(s): {', '.join(sorted(unknown))}")
+    if not isinstance(config.get("catalog"), str) or not config["catalog"]:
+        raise CatalogError(f"{path}: catalog must name the catalog directory")
+    return resolve(config["catalog"], path.parent)
+
+
+def load(root: Path) -> Catalog:
+    """Read and check both files of the catalog in `root`."""
+    tools = _read(root / "tools.toml")
+    policy = _read(root / "policy.toml")
+    return Catalog(root, check_tools(tools, root), check_policy(policy))
+
+
+def _read(path: Path) -> dict:
+    try:
+        with path.open("rb") as handle:
+            return tomllib.load(handle)
+    except tomllib.TOMLDecodeError as error:
+        raise CatalogError(f"{path.name}: {error}") from None
+    except OSError as error:
+        raise CatalogError(f"{path.name}: {error.strerror or error}") from None
+
+
+def check_tools(raw: object, root: Path) -> dict[str, tuple[dict, ...]]:
+    """Check the parsed tools.toml; return every channel's entries, in file order."""
+    if not isinstance(raw, dict):
+        raise CatalogError("tools.toml must be a table")
+    unknown = set(raw) - set(FIELDS)
+    if unknown:
+        raise CatalogError(f"tools.toml: unknown top-level key(s): {', '.join(sorted(unknown))}")
+    result = {}
+    for channel, key in CHANNELS.items():
+        entries = raw.get(key, [])
+        if not isinstance(entries, list):
+            raise CatalogError(f"tools.toml: {key} must be a list of tables")
+        seen: set[str] = set()
+        for entry in entries:
+            name = _check_entry(key, entry, root)
+            if name in seen:
+                raise CatalogError(f"tools.toml: duplicate name {name!r} in {key}")
+            seen.add(name)
+        result[channel] = tuple(dict(entry) for entry in entries)
+    return result
+
+
+def _check_entry(key: str, entry: object, root: Path) -> str:
+    if not isinstance(entry, dict):
+        raise CatalogError(f"tools.toml: {key} entries must be tables")
+    fields = FIELDS[key]
+    name = entry.get("name")
+    if not isinstance(name, str) or not name:
+        raise CatalogError(f"tools.toml: every {key} entry needs a string name")
+    where = f"tools.toml: {key} {name}"
+    bad = set(entry) - set(fields)
+    if bad:
+        raise CatalogError(f"{where}: unknown field(s): {', '.join(sorted(bad))}")
+    for field, kind in fields.items():
+        if field not in entry:
+            continue
+        value = entry[field]
+        if kind is int and isinstance(value, bool) or not isinstance(value, kind):
+            raise CatalogError(f"{where}: {field} must be {kind.__name__}")
+        if isinstance(value, str) and "\n" in value:
+            raise CatalogError(f"{where}: {field} must be one line")
+    if key == "mas" and "id" not in entry:
+        raise CatalogError(f"{where}: id is required")
+    if key == "mise" and not entry.get("version"):
+        raise CatalogError(f"{where}: version is required")
+    if key == "formulae" and entry.get("restart_service", "changed") != "changed":
+        raise CatalogError(f'{where}: restart_service must be "changed"')
+    if key == "casks" and "args" in entry:
+        _check_cask_args(where, entry["args"])
+    if key == "uv":
+        _check_uv(where, entry, root)
+    return name
+
+
+def _check_cask_args(where: str, args: dict) -> None:
+    if not all(isinstance(k, str) and isinstance(v, str) for k, v in args.items()):
+        raise CatalogError(f"{where}: args must map strings to strings")
+    if not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k) for k in args):
+        raise CatalogError(f"{where}: args keys must be Ruby identifiers")
+
+
+def _check_uv(where: str, entry: dict, root: Path) -> None:
+    name = entry["name"]
+    if "[" in name or "]" in name:
+        raise CatalogError(f"{where}: put extras in extras, not in the name")
+    if not UV_NAME.fullmatch(name):
+        raise CatalogError(f"{where}: expected a project name without a version or source")
+    if name != normalize_name(name):
+        raise CatalogError(f"{where}: name must be PEP 503 normalized, as {normalize_name(name)}")
+    if "spec" in entry and "path" in entry:
+        raise CatalogError(f"{where}: give spec or path, not both")
+    if "spec" in entry and not SPEC.match(entry["spec"]):
+        raise CatalogError(f"{where}: spec must be one exact version pin such as ==1.2.3")
+    for field in ("extras", "with"):
+        if field in entry and not all(isinstance(v, str) and v for v in entry[field]):
+            raise CatalogError(f"{where}: {field} must be a list of non-empty strings")
+    if "path" in entry and not entry["path"].strip():
+        raise CatalogError(f"{where}: path must not be empty")
+    refs = [("path", entry["path"])] if "path" in entry else []
+    refs += [("with", ref) for item in entry.get("with", []) for ref in file_refs(item)]
+    for field, ref in refs:
+        if not ref:
+            raise CatalogError(f"{where}: {field} has an empty file:// reference")
+        if not os.path.exists(resolve(ref, root)):
+            raise CatalogError(f"{where}: {field} refers to missing file {ref}")
+
+
+def check_policy(raw: dict) -> Policy:
+    """Check the parsed policy.toml."""
+    unknown = set(raw) - {"age", "execution", "unmanaged"}
+    if unknown:
+        raise CatalogError(f"policy.toml: unknown key(s): {', '.join(sorted(unknown))}")
+    age = _table(raw, "age", {"source"})
+    source = age.get("source")
+    if not isinstance(source, str) or not AGE_SOURCE.fullmatch(source):
+        raise CatalogError("policy.toml: age.source must name a mise setting, as mise:<setting>")
+    execution = _table(raw, "execution", {"actors"})
+    actors = execution.get("actors", [])
+    if not isinstance(actors, list) or not all(isinstance(a, str) and a for a in actors):
+        raise CatalogError("policy.toml: execution.actors must be a list of non-empty strings")
+    unmanaged = raw.get("unmanaged", [])
+    if not isinstance(unmanaged, list):
+        raise CatalogError("policy.toml: unmanaged must be a list of tables")
+    return Policy(source, tuple(actors), tuple(_unmanaged(item) for item in unmanaged))
+
+
+def _table(raw: dict, key: str, allowed: set[str]) -> dict:
+    table = raw.get(key, {})
+    if not isinstance(table, dict):
+        raise CatalogError(f"policy.toml: {key} must be a table")
+    unknown = set(table) - allowed
+    if unknown:
+        raise CatalogError(f"policy.toml: {key}: unknown key(s): {', '.join(sorted(unknown))}")
+    return table
+
+
+def _unmanaged(item: object) -> Unmanaged:
+    if not isinstance(item, dict):
+        raise CatalogError("policy.toml: unmanaged entries must be tables")
+    unknown = set(item) - {"source", "owner", "note"}
+    if unknown:
+        raise CatalogError(f"policy.toml: unmanaged: unknown key(s): {', '.join(sorted(unknown))}")
+    values = [item.get(key, "") for key in ("source", "owner", "note")]
+    if not all(isinstance(v, str) and "\n" not in v for v in values) or not all(values[:2]):
+        raise CatalogError("policy.toml: each unmanaged entry needs a one-line source and owner")
+    return Unmanaged(*values)

@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# Third-party wheels a uv entry of the catalog installs from; their names follow the wheel format.
+catalog/vendor/** linguist-vendored binary

@@ -1,8 +1,29 @@
-# toolchain-management
+# Working in this repository
 
-- Read `README.md` first.
-- This repository owns host toolchain management: `tools.toml`, the generated `Brewfile` and `Brewfile.uv`, `libexec/tools-manifest.py`, `libexec/supply-census.py` and their tests, `inventory.md`, `upgrade-runbook.md`, `supply-chain.md`, research, decisions and plans. It does not install or change host software; each channel keeps its execution owner. This repository is maintained by the Claude Code 软件供应链 session, which also owns host Homebrew (D-50).
-- Migrated from `~/projects/agentic-workstation-notes` on 2026-12-17 (source commit `586d304`); that repository keeps only a pointer. The host link `~/.local/libexec/agent/supply-census.py` points here.
-- Run `just check` before committing (prettier, unit tests, `generate --check`). After editing `tools.toml`, run `python3.14 -I libexec/tools-manifest.py generate`.
-- Follow the global rules in `~/.claude/CLAUDE.md` and `~/projects/agentic-workstation-notes/rules/AGENTS.md`.
-- `explainer/` holds the one-page HTML and its source draft; render with the `answer-me-with-html` skill's `am` CLI. `docs/committee/` holds archived originals and is not formatted.
+Use the installed ETHOS product. Run `ethos status --json` in the target worktree and follow its current result; the version-matched guidance it reports under `governance_context.agent_guidance.path` is the operating contract. OpenSpec owns accepted Change intent and its task progress. Before changing tracked files, obtain a passing current `ethos lane prewrite` decision for the exact root and paths. This file grants no mutation authority, and no host state, projection or visible Work Lane does.
+
+The shared writing and execution rules are in `~/projects/agentic-workstation-notes/rules/AGENTS.md`
+and the directory-family rules in `~/projects/AGENTS.md`. This file holds only this repository's
+own rules.
+
+## What goes where
+
+- `catalog/` is this host: `tools.toml` declares the software of nine channels, `policy.toml` the
+  source of the release age, the actors who may act and the owners of everything else, and
+  `vendor/` the local wheels a uv entry installs. A host decision is written there with its
+  reason, never in `src/`.
+- `src/toolchain_management/` is the engine. It knows how each package manager works and nothing
+  about this host; a host path is read from the tool at run time.
+- `docs/` explains the product and keeps its decisions; dated host readings, run logs and session
+  records stay in local evidence under `~/projects/handoffs/`, not here.
+
+## Rules
+
+- The host's Homebrew changes only through the session that owns the host supply chain; other
+  sessions read. No verb of this command changes host software in phase 1, and no later verb
+  does so without a shown plan and an explicit yes (DR-0003).
+- When the host and the catalog differ, the catalog changes through a Change of this repository
+  and `toolchain reconcile` shows the difference until it lands.
+- Tests use fake runners and invented fixtures; none calls the host's package managers or the
+  network.
+- Run `mise run check` before committing.

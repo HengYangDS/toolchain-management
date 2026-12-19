@@ -11,6 +11,10 @@ standard-library Python with 46 unit tests that use fake runners. Two host decis
 code: the npm channel's own `npm` is excluded with a comment naming D-92, and the npm channel
 resolves `npm` through `mise which`. The census also runs `brew update` for any caller.
 
+What already exists was surveyed before building: no installed Skill, Skills-library entry or
+agent-native CLI reads several package managers against one declaration, and of the five
+market tools compared in `docs/architecture/product.md` none reads uv tool receipts.
+
 ## Goals / Non-Goals
 
 **Goals:**

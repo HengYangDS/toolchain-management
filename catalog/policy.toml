@@ -1,0 +1,46 @@
+# The policy of this host's catalog: where the release age is read, who may change shared
+# package-manager state, and who owns each source of host software that tools.toml does not hold.
+
+[age]
+# The release age is declared once, in mise's global settings, and read on each census.
+source = "mise:minimum_release_age"
+
+[execution]
+# The role that owns this host's Homebrew; only it refreshes Homebrew's metadata.
+actors = ["host-supply-chain"]
+
+[[unmanaged]]
+source = "Agent Skills"
+owner = "the SKILLS session, through skills-manager"
+
+[[unmanaged]]
+source = "Local model weights"
+owner = "the local-models repository"
+
+[[unmanaged]]
+source = "Repository dependencies: lockfiles, CI pins and each repository's mise lock"
+owner = "each repository's landing session"
+
+[[unmanaged]]
+source = "Hermes Agent"
+owner = "the host supply-chain session, through `hermes update`"
+note = "stock releases with no local commit"
+
+[[unmanaged]]
+source = "Claude Code and Codex plugin marketplaces"
+owner = "the host supply-chain session, one marketplace at a time"
+note = "see docs/guides/upgrade.md"
+
+[[unmanaged]]
+source = "MCP servers in each agent's configuration"
+owner = "the agent product that starts them"
+
+[[unmanaged]]
+source = "Apps installed outside Homebrew and the App Store"
+owner = "the owner"
+note = "aTrust and LightXtreme are not touched"
+
+[[unmanaged]]
+source = "macOS and the Command Line Tools"
+owner = "the owner, in their own terminal"
+note = "they need sudo and Touch ID"

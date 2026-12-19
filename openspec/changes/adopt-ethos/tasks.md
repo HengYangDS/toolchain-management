@@ -34,13 +34,14 @@
       channel, with the actor rule for `brew update` and catalog holds, and port their tests;
       done when the suite passes.
 - [ ] 3.4 Build `brewfile` (export with absolute wheel URLs) with its tests; done when the
-      exported Brewfile equals the tracked one apart from its header, and the uv file differs
-      only in its header and its wheel URLs.
+      exported Brewfile equals the tracked one apart from its comments, and the uv file differs
+      only in its comments, its file URLs and the command's own entry.
 - [ ] 3.5 Build `cli` (`status`, `reconcile`, `census`, `export`, `--json`, exit codes 0, 1 and 2)
       with its tests, and remove `libexec/`; done when `toolchain --help` lists the four verbs.
-- [ ] 3.6 Run the old `tools-manifest.py reconcile --json` and the new `toolchain reconcile
-      --json` on the same host state; done when every channel's declared, installed, missing,
-      undeclared and mismatch values are equal apart from the uv wheel path the move changes.
+- [ ] 3.6 Run the old `tools-manifest.py reconcile --json` and the new
+      `toolchain reconcile --json` on the same host state; done when every channel's declared,
+      installed, missing, undeclared and mismatch values are equal apart from the uv wheel path
+      the move changes and the command's own entry, which is installed after landing.
 
 ## 4. Documentation
 
@@ -56,8 +57,8 @@
 
 ## 5. Verification
 
-- [ ] 5.1 Run `mise run check` and `ethos prove --readiness`; done when both pass and `ethos
-      status` reports no required gap.
+- [ ] 5.1 Run `mise run check` and `ethos prove --readiness`; done when both pass and
+      `ethos status` reports no required gap.
 - [ ] 5.2 Have a reviewer who has not seen the Change review the whole diff; done when each
       finding is answered in code or in this design.
 

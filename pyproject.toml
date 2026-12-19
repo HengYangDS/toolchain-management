@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "toolchain-management"
+dynamic = ["version"]
+description = "Read and keep the software of one host against its declared catalog."
+requires-python = ">=3.14,<3.15"
+dependencies = []
+
+[project.scripts]
+toolchain = "toolchain_management.cli:main"
+
+# ETHOS's proof reads a JUnit report, an events log and a coverage report; pytest and its two
+# plugins write them. Tooling only: the package itself depends on the standard library alone.
+[dependency-groups]
+dev = ["pytest>=9.2", "pytest-cov>=7.1", "pytest-reportlog>=1.0.0"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/toolchain_management"]
+
+# The version is written once, in VERSION.
+[tool.hatch.version]
+path = "VERSION"
+pattern = "^(?P<version>\\S+)$"

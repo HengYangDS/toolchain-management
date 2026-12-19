@@ -4,8 +4,12 @@
 # Project state that serena writes when an agent opens this folder.
 /.serena/
 
-# Bytecode from the scripts and their tests.
+# The Python environment, bytecode and tool caches.
+/.venv/
 __pycache__/
+.pytest_cache/
+.ruff_cache/
+.coverage
 
 # Local evidence and generated output.
 /build/

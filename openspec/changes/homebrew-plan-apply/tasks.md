@@ -56,7 +56,7 @@
 
 ## 7. Host rehearsal
 
-- [ ] 7.1 Run one real Homebrew batch through `toolchain plan upgrade` and `toolchain apply`
+- [x] 7.1 Run one real Homebrew batch through `toolchain plan upgrade` and `toolchain apply`
       after the owner's yes; done when the receipt records the actions as `ok` and the installed
       versions read back match the plan.
 - [ ] 7.2 Rehearse one formula rollback on this host after 7.1 and record the native command in

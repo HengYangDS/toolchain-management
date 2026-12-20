@@ -21,8 +21,10 @@ engine: src/toolchain_management/           catalog/ (this host)
   reconcile.py   declared against host     <-  vendor/       local wheels a uv entry names
   census.py      newer versions, age, holds
   brewfile.py    exports for brew bundle
+  plan_homebrew.py  Homebrew formula and cask actions, bundles and kegs
+  ownership.py   apps and PATH executables nothing claims
   status.py      one read of everything
-  cli.py         the four verbs
+  cli.py         the verbs
 ```
 
 The engine holds no host decision. It finds the catalog from `--catalog <dir>`, else from the key
@@ -44,19 +46,20 @@ Each fact has one owner, and the product reads it there:
 
 ## Commands
 
-| Verb                                     | Effect        | What it does                                                        |
-| ---------------------------------------- | ------------- | ------------------------------------------------------------------- |
-| `toolchain status`                       | read          | Catalog counts, which channels differ, and the owners of the rest   |
-| `toolchain reconcile [--channel C]`      | read          | Declared against installed, per channel                             |
-| `toolchain census [--channel C]`         | read, network | Newer versions of Homebrew, uv and npm software, with age and holds |
-| `toolchain export brewfile\|brewfile-uv` | read          | A Brewfile on stdout, for `brew bundle` and a rebuild of the host   |
-| `toolchain plan upgrade\|rollback`       | read, network | Actions, closure, checks and digest for uv, npm and mise; no change |
-| `toolchain apply <plan> --expect-digest` | changes host  | Gates, receipt, verified actions, checks; never rolls back itself   |
+| Verb                                     | Effect        | What it does                                                                                     |
+| ---------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------ |
+| `toolchain status`                       | read          | Catalog counts, which channels differ, the owners of the rest, and what nothing claims           |
+| `toolchain reconcile [--channel C]`      | read          | Declared against installed, per channel                                                          |
+| `toolchain census [--channel C]`         | read, network | Newer versions of Homebrew, uv and npm software, with age and holds                              |
+| `toolchain export brewfile\|brewfile-uv` | read          | A Brewfile on stdout, for `brew bundle` and a rebuild of the host                                |
+| `toolchain plan upgrade\|rollback`       | read, network | Actions, closure, checks and digest for uv, npm, mise and Homebrew formulae and casks; no change |
+| `toolchain apply <plan> --expect-digest` | changes host  | Gates, receipt, verified actions, checks; never rolls back itself                                |
 
 `status`, `reconcile` and `census` take `--json`. Exit 0 means nothing to report; 1 means a
-channel could not be read, or, for `reconcile` and `status`, that the host differs; 2 means a
-usage error or a catalog that cannot be loaded. A newer version is the census's result, not a
-finding.
+channel could not be read, or, for `reconcile` and `status`, that the host differs, and for
+`status` that discovery found an app or PATH executable no claim covers or a claim source it
+could not read; 2 means a usage error or a catalog that cannot be loaded. A newer version is
+the census's result, not a finding.
 
 The census reads the age on every run. A Homebrew version's age is the merge of the pull request
 that brought the newest commit to its formula or cask file, or that commit's time when it was
@@ -80,6 +83,8 @@ is declared, not cryptographic.
 3. **The other channels and the guide.** Homebrew formulae and casks (their rollback rehearsed
    before it is offered), pnpm with its service's backup, the App Store, Go and taps; the upgrade
    guide then names the product's commands. Done when a real Homebrew batch runs through it.
+   The Change `homebrew-plan-apply` builds the Homebrew actions and read-only ownership discovery
+   in `status`; Homebrew rollback is not offered until its rehearsal passes.
 
 ## Where an extension joins
 
@@ -90,8 +95,8 @@ is declared, not cryptographic.
 - **The catalog in its own repository**: `--catalog` and the configuration file already take any
   directory, so the catalog can move out if a catalog-only change through ETHOS costs more than
   30 minutes end to end (DR-0003).
-- **Discovery of unowned software** (apps no cask or App Store entry owns, executables outside the
-  channels' prefixes) joins `status` in phase 3; phase 1 lists the declared owners only.
+- **Discovery of unowned software** is `ownership.py`: it lists apps and PATH executables no claim
+  covers; a new claim source is a field on `[[unmanaged]]` or a channel prefix in `prefixes`.
 
 ## Not built
 

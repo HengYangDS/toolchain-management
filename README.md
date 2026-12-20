@@ -2,8 +2,8 @@
 
 This host's user-level software, declared once and compared with what is installed. The repository
 holds the declaration, the `toolchain` command that reads it against the host, and the decisions
-behind both. The read verbs change nothing; `plan` and `apply` change uv, npm and mise software
-only after a shown plan and an explicit yes.
+behind both. The read verbs change nothing; `plan` and `apply` change uv, npm, mise and Homebrew
+formula and cask software only after a shown plan and an explicit yes.
 
 ## Layout
 
@@ -27,23 +27,28 @@ toolchain plan upgrade [channel:name ...] [--package <name>]... | plan rollback 
 toolchain apply <plan> --expect-digest <digest> --actor <actor> [--ack <gate>]... [--owner-words "<text>"]
 ```
 
-- `status` shows the catalog's counts, which channels differ from the host, and the owners of
-  everything else.
+- `status` shows the catalog's counts, which channels differ from the host, the owners of
+  everything else, and what nothing claims: `/Applications` apps and PATH executables outside the
+  channels' prefixes, each with its resolved path. It exits 1 while anything is unclaimed or a
+  claim source could not be read.
 - `reconcile` lists, per channel, what is declared but not installed, installed but not
   declared, and declared but different.
 - `census` lists newer versions with their age against the declared release age and the reasons
   they are held.
 - `export` prints a Brewfile for `brew bundle`, with local wheels as absolute file URLs.
-- `plan` observes uv, npm and mise and writes the actions, closure changes and digest of an
-  upgrade or a rollback to `~/.local/state/toolchain-management/plans/`; it changes nothing.
+- `plan` observes uv, npm, mise and Homebrew formulae and casks and writes the actions, closure
+  changes and digest of an upgrade or a rollback to `~/.local/state/toolchain-management/plans/`;
+  it changes nothing. A Homebrew action is one formula or one cask; its rollback is not offered.
 - `apply` runs a plan only when its digest still matches a fresh observation, the gates pass and
   `--expect-digest` names the plan the owner said yes to. It saves a receipt with the before
   state under `~/.local/state/toolchain-management/receipts/`, verifies each action, runs the
   declared checks and never rolls back by itself; `plan rollback <receipt>` prepares the undo.
+  A cask action is refused while one of its apps is running; a formula action is refused while a
+  process runs from its keg.
 
 `--json` gives JSON. Exit 0: nothing to report, or every action and check passed. Exit 1: the
-host differs, a channel could not be read, or apply was refused, stale, failed or a check
-failed. Exit 2: a usage error, a catalog that cannot be loaded, or a plan that cannot be
+host differs, a channel or claim source could not be read, discovery found something unclaimed,
+or apply was refused, stale, failed or a check failed. Exit 2: a usage error, a catalog that cannot be loaded, or a plan that cannot be
 resolved. The command finds the catalog from
 `--catalog`, else from `catalog = "<dir>"` in `~/.config/toolchain-management/config.toml`.
 

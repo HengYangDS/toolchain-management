@@ -60,10 +60,44 @@ class Tools(unittest.TestCase):
             ({"taps": [{"url": "u"}]}, "string name"),
             ({"taps": "a/b"}, "list of tables"),
             ({"taps": ["a/b"]}, "entries must be tables"),
+            ({"casks": [{"name": "x", "apps": []}]}, "non-empty list of absolute paths"),
+            ({"casks": [{"name": "x", "apps": ["/Applications/x"]}]}, r"/Applications/<name>\.app"),
+            (
+                {"casks": [{"name": "x", "apps": ["/Applications/A.app/Contents"]}]},
+                r"/Applications/<name>\.app",
+            ),
+            (
+                {"casks": [{"name": "x", "apps": ["~/Applications/A.app"]}]},
+                r"/Applications/<name>\.app",
+            ),
+            (
+                {"casks": [{"name": "x", "paths": ["Library/Toolbox"]}]},
+                "non-empty list of absolute paths",
+            ),
+            ({"casks": [{"name": "x", "paths": [""]}]}, "non-empty list of absolute paths"),
+            ({"formulae": [{"name": "x", "apps": ["/Applications/A.app"]}]}, "unknown field"),
+            ({"npm": [{"name": "x", "paths": ["/opt/x"]}]}, "unknown field"),
         ]
         for tools, pattern in cases:
             with self.subTest(tools=tools):
                 self.refused(tools, pattern)
+
+    def test_claim_fields_are_kept(self):
+        loaded = load(
+            self.root,
+            {
+                "casks": [
+                    {
+                        "name": "x",
+                        "apps": ["/Applications/Helper.app"],
+                        "paths": ["/Applications/q"],
+                    }
+                ]
+            },
+        )
+        entry = loaded.entries("cask")[0]
+        self.assertEqual(entry["apps"], ["/Applications/Helper.app"])
+        self.assertEqual(entry["paths"], ["/Applications/q"])
 
     def test_valid_entries_keep_their_order_and_every_channel_is_present(self):
         loaded = load(
@@ -158,11 +192,44 @@ class Policy(unittest.TestCase):
             ({**POLICY, "execution": {"actors": ["a\nb"]}}, "one-line strings"),
             ({**POLICY, "unmanaged": [{"source": "x"}]}, "source and owner"),
             ({**POLICY, "unmanaged": [{"source": "x", "owner": "y", "since": "z"}]}, "unknown key"),
+            (
+                {**POLICY, "unmanaged": [{"source": "x", "owner": "y", "paths": ["Library/t"]}]},
+                "non-empty list of absolute paths",
+            ),
+            (
+                {
+                    **POLICY,
+                    "unmanaged": [{"source": "x", "owner": "y", "apps": ["/Applications/a"]}],
+                },
+                r"/Applications/<name>\.app",
+            ),
+            (
+                {**POLICY, "unmanaged": [{"source": "x", "owner": "y", "paths": []}]},
+                "non-empty list of absolute paths",
+            ),
             ({"execution": {"actors": []}}, "age.source"),
         ]
         for policy, pattern in cases:
             with self.subTest(policy=policy):
                 self.refused(policy, pattern)
+
+    def test_unmanaged_claims_are_kept(self):
+        policy = {
+            **POLICY,
+            "unmanaged": [
+                {
+                    "source": "Apps",
+                    "owner": "the owner",
+                    "apps": ["/Applications/X.app"],
+                    "paths": ["~/toolbox", "/opt/tool"],
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            loaded = load(Path(folder), {}, policy)
+        item = loaded.policy.unmanaged[0]
+        self.assertEqual(item.apps, ("/Applications/X.app",))
+        self.assertEqual(item.paths, ("~/toolbox", "/opt/tool"))
 
     def test_policy_values(self):
         with tempfile.TemporaryDirectory() as folder:

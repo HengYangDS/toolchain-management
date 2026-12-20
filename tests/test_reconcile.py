@@ -93,19 +93,37 @@ class Status(unittest.TestCase):
                 "catalog": folder,
                 "channels": {"tap": compare(["a/b"], [])},
             }
-            result = status.status(catalog, reconciled)
+            result = status.status(
+                catalog, reconciled, {"apps": [], "executables": [], "errors": []}
+            )
         self.assertEqual(result["entries"]["tap"], 1)
         self.assertEqual(result["entries"]["uv"], 0)
         self.assertEqual(result["differing"], ["tap"])
         self.assertEqual(
             result["unmanaged"],
-            [{"source": "Agent Skills", "owner": "the SKILLS session", "note": ""}],
+            [
+                {
+                    "source": "Agent Skills",
+                    "owner": "the SKILLS session",
+                    "note": "",
+                    "apps": (),
+                    "paths": (),
+                }
+            ],
         )
+        self.assertFalse(status.unclaimed(result))
         lines = status.report(result).splitlines()
         self.assertEqual(
             lines[1], "Reconcile: Homebrew taps differ; run `toolchain reconcile` for the entries"
         )
-        self.assertEqual(lines[-2:], ["Owned elsewhere:", "  - Agent Skills: the SKILLS session"])
+        self.assertEqual(
+            lines[-3:],
+            [
+                "Owned elsewhere:",
+                "  - Agent Skills: the SKILLS session",
+                "Ownership discovery: nothing unclaimed",
+            ],
+        )
 
 
 if __name__ == "__main__":

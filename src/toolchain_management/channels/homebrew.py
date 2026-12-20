@@ -1,8 +1,9 @@
 """Homebrew: taps, formulae and casks."""
 
 import json
+import re
 import urllib.parse
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
@@ -127,3 +128,90 @@ def tap_arrival(gh: Callable[[str], object], repo: str, path: str) -> str:
     if merged:
         return max(merged, key=datetime.fromisoformat)
     return commit["commit"]["committer"]["date"]
+
+
+BUNDLE = re.compile(r"/Applications/[^/\s]+?\.app(?=/|$)")
+FLAGS = {"formula": "--formula", "cask": "--cask"}
+KEYS = {"formula": "formulae", "cask": "casks"}
+
+
+def outdated(run: Runner) -> dict[str, list[dict]]:
+    """The outdated formulae and casks; without --greedy, self-updating casks stay out."""
+    out = checked(run(["brew", "outdated", "--json=v2"], CENSUS_TIMEOUT, ENV), "brew outdated")
+    data = json.loads(out or "{}")
+    return {"formula": list(data.get("formulae", [])), "cask": list(data.get("casks", []))}
+
+
+def cellar(run: Runner) -> str:
+    out = checked(run(["brew", "--cellar"], DEFAULT_TIMEOUT, ENV), "brew --cellar")
+    return out.strip()
+
+
+def keg(cellar_path: str, name: str, version: str) -> str:
+    return f"{cellar_path.rstrip('/')}/{short(name)}/{version}"
+
+
+def installed_version(kind: str, name: str, run: Runner) -> str | None:
+    """The newest installed version of one formula or cask, or None when it is not installed."""
+    code, out, _ = run(["brew", "list", "--versions", FLAGS[kind], name], DEFAULT_TIMEOUT, ENV)
+    parts = out.split()
+    return parts[-1] if code == 0 and len(parts) > 1 else None
+
+
+def info(run: Runner, kind: str, name: str) -> dict:
+    flag = FLAGS[kind]
+    out = checked(
+        run(["brew", "info", "--json=v2", flag, name], CENSUS_TIMEOUT, ENV), f"brew info {name}"
+    )
+    records = json.loads(out or "{}").get(KEYS[kind], [])
+    return records[0] if records else {}
+
+
+def _strings(value: object) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _strings(key)
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+
+
+def app_bundles(artifacts: object) -> list[str]:
+    """The /Applications app bundles a cask's artifacts name, as targets or path prefixes."""
+    found = set()
+    for text in _strings(artifacts):
+        found.update(BUNDLE.findall(text))
+    for item in artifacts if isinstance(artifacts, list) else []:
+        if isinstance(item, dict) and "app" in item and "target" not in item:
+            names = item["app"] if isinstance(item["app"], list) else [item["app"]]
+            for name in names:
+                if isinstance(name, str) and name:
+                    found.add(f"/Applications/{name if name.endswith('.app') else name + '.app'}")
+    return sorted(found)
+
+
+def cask_claims(record: dict, entry: dict | None) -> list[str]:
+    """Every absolute path a cask claims: its artifact paths, then the entry's apps and paths."""
+    claims = set(app_bundles(record.get("artifacts", [])))
+    for text in _strings(record.get("artifacts", [])):
+        if text.startswith("/"):
+            claims.add(text.rstrip("/"))
+    for field in ("apps", "paths"):
+        claims.update(path.rstrip("/") for path in (entry or {}).get(field, []))
+    return sorted(claims)
+
+
+def publish_time(run: Runner, gh: Callable[[str], object], kind: str, name: str) -> str:
+    """When the newest version of one formula or cask reached its tap."""
+    record = info(run, kind, name)
+    tap, path = record.get("tap"), record.get("ruby_source_path")
+    if not tap or not path:
+        raise RuntimeError(f"no tap source path for {name}")
+    return tap_arrival(gh, tap_repo(tap), path)
+
+
+def upgrade_command(kind: str, name: str) -> list[str]:
+    return ["brew", "upgrade", FLAGS[kind], name]

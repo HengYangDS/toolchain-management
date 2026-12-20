@@ -20,8 +20,9 @@ own rules.
 ## Rules
 
 - The host's Homebrew changes only through the session that owns the host supply chain; other
-  sessions read. `plan` changes nothing; `apply` changes uv, npm and mise software only for a
-  plan whose digest the owner said yes to, after every gate passes (DR-0003, DR-0004).
+  sessions read. `plan` changes nothing; `apply` changes uv, npm, mise and Homebrew formula and
+  cask software only for a plan whose digest the owner said yes to, after every gate passes
+  (DR-0003, DR-0004, DR-0005). Homebrew rollback is not offered until it is rehearsed.
 - When the host and the catalog differ, the catalog changes through a Change of this repository
   and `toolchain reconcile` shows the difference until it lands.
 - Tests use fake runners and invented fixtures; none calls the host's package managers or the

@@ -15,6 +15,7 @@ from toolchain_management import (
     catalog,
     census,
     gates,
+    ownership,
     process,
     reconcile,
     status,
@@ -83,9 +84,10 @@ def emit(result: dict, text: str, as_json: bool) -> None:
 
 
 def run_status(loaded: catalog.Catalog, args: argparse.Namespace) -> int:
-    result = status.status(loaded, reconcile.reconcile(loaded, run=process.run))
+    discovered = ownership.discover(loaded, process.run)
+    result = status.status(loaded, reconcile.reconcile(loaded, run=process.run), discovered)
     emit(result, status.report(result), args.json)
-    return 1 if result["differing"] else 0
+    return 1 if result["differing"] or status.unclaimed(result) else 0
 
 
 def run_reconcile(loaded: catalog.Catalog, args: argparse.Namespace) -> int:

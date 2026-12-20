@@ -32,6 +32,13 @@ def _upgrade(env: Env, request: dict, work: Path, observations: dict, actions: l
         _plan_npm(env, wanted["npm"], observations, actions)
     if wanted["mise"] != []:
         _plan_mise(env, wanted["mise"], observations, actions)
+    if wanted["formula"] != [] or wanted["cask"] != []:
+        from toolchain_management.plan_homebrew import _plan_homebrew
+
+        if wanted["formula"] != []:
+            _plan_homebrew(env, "formula", wanted["formula"], observations, actions)
+        if wanted["cask"] != []:
+            _plan_homebrew(env, "cask", wanted["cask"], observations, actions)
 
 
 def _publish(

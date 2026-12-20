@@ -1,0 +1,91 @@
+"""Homebrew planners for `toolchain plan`: one action per outdated formula or cask."""
+
+from toolchain_management.channels import homebrew, short
+from toolchain_management.plan import Env, PlanError
+from toolchain_management.plan_upgrade import _notes, _publish
+
+ROLLBACK_NOTE = "no rollback offered: Homebrew rollback is not rehearsed on this host"
+
+
+def _plan_homebrew(
+    env: Env,
+    kind: str,
+    names: list[str] | None,
+    observations: dict,
+    actions: list[dict],
+) -> None:
+    entries = {entry["name"]: entry for entry in env.catalog.entries(kind)}
+    records = homebrew.outdated(env.run)[kind]
+    observations[kind] = {"outdated": [record["name"] for record in records]}
+    by_name: dict[str, dict] = {}
+    for record in records:
+        by_name.setdefault(record["name"], record)
+        by_name.setdefault(short(record["name"]), record)
+    explicit = names is not None
+    if names is None:
+        names = sorted(name for name in entries if name in by_name or short(name) in by_name)
+    cellar = homebrew.cellar(env.run) if kind == "formula" else ""
+    seen: set[str] = set()
+    for raw in names:
+        if raw in seen:
+            continue
+        seen.add(raw)
+        entry = entries.get(raw)
+        if entry is None:
+            raise PlanError(f"{kind}:{raw} is not declared in the catalog")
+        record = by_name.get(raw) or by_name.get(short(raw))
+        if not record:
+            continue
+        installed = record["installed_versions"][-1]
+        if record.get("pinned"):
+            pin = record.get("pinned_version") or installed
+            if explicit:
+                raise PlanError(f"{kind}:{raw} is pinned in Homebrew at {pin}; unpin it first")
+            continue
+        target = record.get("current_version")
+        if not target or target == installed:
+            continue
+        published, publish_note = _publish(
+            lambda *_, name=raw: homebrew.publish_time(env.run, env.gh, kind, name), env.fetch
+        )
+        command = homebrew.upgrade_command(kind, raw)
+        verify: dict = {"installed": target, "name": raw, "kind": kind}
+        state: dict = {"installed": installed}
+        in_use_paths: list[str] = []
+        in_use_lsof: list[str] = []
+        app_bundles: list[str] = []
+        if kind == "formula":
+            path = homebrew.keg(cellar, raw, installed)
+            state["keg"] = path
+            in_use_paths = [path]
+            in_use_lsof = [path]
+        else:
+            record_info = homebrew.info(env.run, "cask", raw)
+            app_bundles = sorted(
+                set(homebrew.app_bundles(record_info.get("artifacts", [])))
+                | set(entry.get("apps", []))
+            )
+            verify["bundles"] = app_bundles
+            state["bundles"] = app_bundles
+        actions.append(
+            {
+                "channel": kind,
+                "kind": "upgrade",
+                "key": f"{kind}:{raw}",
+                "name": raw,
+                "from": installed,
+                "to": target,
+                "published": published,
+                "advisories": [],
+                "exempt": False,
+                "closure": [{"name": raw, "from": installed, "to": target}],
+                "command": command,
+                "verify": verify,
+                "in_use_paths": in_use_paths,
+                "in_use_lsof": in_use_lsof,
+                "app_bundles": app_bundles,
+                "rollback": {"offered": False, "note": ROLLBACK_NOTE},
+                "before": {"files": {}, "state": state},
+                "notes": _notes(publish_note, None, [ROLLBACK_NOTE]),
+            }
+        )

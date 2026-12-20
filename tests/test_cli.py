@@ -64,6 +64,29 @@ class Cli(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("Owned elsewhere:", out)
 
+    def test_status_exit_reflects_ownership_discovery(self):
+        reconciled = {"generated_at": "2026-12-20T00:00:00+00:00", "catalog": "c", "channels": {}}
+        unclaimed = {
+            "apps": [{"path": "/Applications/Orphan.app"}],
+            "executables": [],
+            "errors": [],
+        }
+        with (
+            mock.patch("toolchain_management.reconcile.reconcile", lambda *a, **k: reconciled),
+            mock.patch("toolchain_management.ownership.discover", lambda *a, **k: unclaimed),
+        ):
+            code, out, _ = self.call("status", "--catalog", str(self.root))
+        self.assertEqual(code, 1)
+        self.assertIn("Unclaimed apps (1):", out)
+        claimed = {"apps": [], "executables": [], "errors": []}
+        with (
+            mock.patch("toolchain_management.reconcile.reconcile", lambda *a, **k: reconciled),
+            mock.patch("toolchain_management.ownership.discover", lambda *a, **k: claimed),
+        ):
+            code, out, _ = self.call("status", "--catalog", str(self.root))
+        self.assertEqual(code, 0)
+        self.assertIn("Ownership discovery: nothing unclaimed", out)
+
     def census(self, *extra: str, calls: list | None = None, age=(0, "24h\n", "")):
         replies = {
             ("mise", "settings"): age,

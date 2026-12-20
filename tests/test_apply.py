@@ -425,6 +425,68 @@ class Verify(unittest.TestCase):
             list(applying.snapshot([str(listed)]).values()), [hashlib.sha256(b"x").hexdigest()]
         )
 
+    def test_homebrew_verify_reads_the_version_and_bundles(self):
+        bundle = self.root / "Applications" / "Orca.app"
+        bundle.mkdir(parents=True)
+        replies = {
+            ("brew", "list", "--versions", "--formula", "jq"): (0, "jq 1.8\n", ""),
+            ("brew", "list", "--versions", "--formula", "old"): (0, "old 1.7\n", ""),
+            ("brew", "list", "--versions", "--formula", "gone"): (1, "", "No such formula"),
+            ("brew", "list", "--versions", "--cask", "orca"): (0, "orca 1.4.1\n", ""),
+        }
+        env = self.env(lambda cmd, t, e=None: replies[tuple(cmd[: len(cmd)])])
+        formula = {
+            "channel": "formula",
+            "verify": {"installed": "1.8", "name": "jq", "kind": "formula"},
+        }
+        self.assertEqual(applying.verify(env, formula), (True, "jq 1.8"))
+        stale = {
+            "channel": "formula",
+            "verify": {"installed": "1.8", "name": "old", "kind": "formula"},
+        }
+        self.assertIn("installed 1.7, wanted 1.8", applying.verify(env, stale)[1])
+        absent = {
+            "channel": "formula",
+            "verify": {"installed": "1.8", "name": "gone", "kind": "formula"},
+        }
+        self.assertIn("installed None", applying.verify(env, absent)[1])
+        cask = {
+            "channel": "cask",
+            "verify": {
+                "installed": "1.4.1",
+                "name": "orca",
+                "kind": "cask",
+                "bundles": [str(bundle)],
+            },
+        }
+        self.assertEqual(applying.verify(env, cask), (True, "orca 1.4.1, 1 bundle(s) present"))
+        missing = {**cask, "verify": {**cask["verify"], "bundles": [str(self.root / "Gone.app")]}}
+        self.assertIn("missing bundle(s)", applying.verify(env, missing)[1])
+
+    def test_homebrew_failure_report_names_the_keg_not_a_rollback(self):
+        result = {
+            "id": "r1",
+            "status": "failed",
+            "gates": [],
+            "checks": [],
+            "actions": [
+                {
+                    "key": "formula:jq",
+                    "channel": "formula",
+                    "state": {"installed": "1.7", "keg": "/opt/homebrew/Cellar/jq/1.7"},
+                    "status": "failed",
+                    "from": "1.7",
+                    "to": "1.8",
+                    "exit": 1,
+                    "stderr": "boom",
+                }
+            ],
+        }
+        text = applying.report(result)
+        self.assertIn("Homebrew rollback is not offered on this host", text)
+        self.assertIn("/opt/homebrew/Cellar/jq/1.7", text)
+        self.assertNotIn("Plan rollback", text)
+
 
 if __name__ == "__main__":
     unittest.main()

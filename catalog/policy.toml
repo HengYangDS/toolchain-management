@@ -65,8 +65,23 @@ owner = "the agent product that starts them"
 source = "Apps installed outside Homebrew and the App Store"
 owner = "the owner"
 note = "aTrust and LightXtreme are not touched"
+apps = [
+  "/Applications/LightXtreme VPN.app",
+  "/Applications/Multica.app",
+  "/Applications/Parallels Toolbox.app",
+  "/Applications/Qoder IDE.app",
+  "/Applications/Synology Drive Client.app",
+  "/Applications/magpie.app",
+]
+
+[[unmanaged]]
+source = "Claude Code's rm-guard hook"
+owner = "the Claude Code session"
+note = "the hook that refuses rm over protected paths"
+paths = ["~/.claude/rm-guard"]
 
 [[unmanaged]]
 source = "macOS and the Command Line Tools"
 owner = "the owner, in their own terminal"
 note = "they need sudo and Touch ID"
+apps = ["/Applications/Safari.app"]

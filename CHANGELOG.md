@@ -19,6 +19,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - `catalog/policy.toml` accepts `age.advisories`, `execution.state_dir`, `[preflight]` and
   `[[checks]]`; `tools.toml` accepts `owner_exempt`, `moves_with` on uv, and `follows` and
   `allow_scripts` on npm entries.
+- `toolchain plan upgrade` and `apply` cover Homebrew formulae and casks, one item per action,
+  with the installed version and cask bundles verified after apply. A formula action probes its
+  keg with `pgrep` and `lsof`; a cask action is refused while one of its apps is running.
+  Homebrew rollback is not offered, and `plan rollback` refuses a receipt that holds a Homebrew
+  action.
+- Cask entries in `tools.toml` accept `apps` and `paths` claims for bundles and paths Homebrew's
+  artifacts do not name; `[[unmanaged]]` entries accept the same for what the owner declares.
+- `toolchain status` discovers the `/Applications` apps and PATH executables that no claim covers
+  or that a claim source could not be read for, and exits 1 while any remain.
 
 ### Changed
 

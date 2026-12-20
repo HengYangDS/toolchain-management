@@ -111,6 +111,26 @@ class Readings(unittest.TestCase):
         )
         self.assertIsNone(gates.age_ok(action(published=None), NOW, 24))
 
+    def test_lsof_loaded_matches_keg_text_files(self):
+        out = (
+            "COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\n"
+            "just 77 yheng txt REG 1,2 100 9 /opt/homebrew/Cellar/just/1.60.0/bin/just\n"
+            "zsh 78 yheng txt REG 1,2 100 9 /bin/zsh\n"
+            "bad line\n"
+        )
+        seen = []
+        run = runner({("lsof", "-nP", "-d", "txt"): (0, out, "")}, seen)
+        self.assertEqual(
+            gates.lsof_loaded(["/opt/homebrew/Cellar/just/1.60.0"], run),
+            ([(77, "/opt/homebrew/Cellar/just/1.60.0")], None),
+        )
+        self.assertEqual(seen[0], ["lsof", "-nP", "-d", "txt"])
+        self.assertEqual(gates.lsof_loaded([], run), ([], None))
+        self.assertEqual(gates.lsof_loaded(["/k"], runner({("lsof",): (1, "", "")})), ([], None))
+        pids, error = gates.lsof_loaded(["/k"], runner({("lsof",): (2, "", "lsof: bad")}))
+        self.assertEqual(pids, [])
+        self.assertIn("lsof failed", error)
+
 
 class Evaluate(unittest.TestCase):
     def setUp(self):
@@ -145,7 +165,17 @@ class Evaluate(unittest.TestCase):
         self.assertEqual(gates.blocking(results), [])
         self.assertEqual(
             [r["gate"] for r in results],
-            ["actor", "memory", "hold", "follows", "age", "in-use", "proof-bound", "coordinate"],
+            [
+                "actor",
+                "memory",
+                "hold",
+                "follows",
+                "age",
+                "in-use",
+                "app-running",
+                "proof-bound",
+                "coordinate",
+            ],
         )
         self.assertIn("[pass; needs ack] age:", "\n".join(gates.report(results)))
 
@@ -225,6 +255,49 @@ class Evaluate(unittest.TestCase):
         states = {r["gate"]: r["ok"] for r in results}
         self.assertTrue(states["hold"])
         self.assertTrue(states["age"])
+
+    def test_formula_keg_probe_merges_lsof_into_in_use(self):
+        catalog = self.catalog({"formulae": [{"name": "just"}]})
+        keg = "/opt/homebrew/Cellar/just/1.60.0"
+        formula = action("formula:just", in_use_paths=[keg], in_use_lsof=[keg])
+        lsof = (
+            "COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\n"
+            f"just 91 yheng txt REG 1,2 100 9 {keg}/bin/just\n"
+        )
+        results = {
+            r["gate"]: r
+            for r in self.evaluate(
+                catalog,
+                [formula],
+                extra={PGREP: (1, "", ""), ("lsof",): (0, lsof, "")},
+            )
+        }
+        self.assertFalse(results["in-use"]["ok"])
+        self.assertIn("pid 91 (formula:just)", results["in-use"]["detail"])
+        acked = {
+            r["gate"]: r
+            for r in self.evaluate(
+                catalog,
+                [formula],
+                acks=["in-use"],
+                extra={PGREP: (1, "", ""), ("lsof",): (0, lsof, "")},
+            )
+        }
+        self.assertTrue(acked["in-use"]["acked"])
+
+    def test_app_running_refuses_a_running_cask_app(self):
+        cask = action(
+            "cask:orca", in_use_paths=[], in_use_lsof=[], app_bundles=["/Applications/Orca.app"]
+        )
+        running = gates._app_running(
+            [cask],
+            runner({("pgrep", "-f", r"/Applications/Orca\.app/Contents/"): (0, "5\n6\n", "")}),
+        )
+        self.assertFalse(running["ok"])
+        self.assertTrue(running["automatic"])
+        self.assertIn("pid 5 (/Applications/Orca.app)", running["detail"])
+        self.assertTrue(gates._app_running([cask], runner({("pgrep", "-f"): (1, "", "")}))["ok"])
+        self.assertTrue(gates._app_running([action()], runner({}))["ok"])
 
     def test_missing_preflight_refuses_memory_and_policy_gates(self):
         catalog = load(

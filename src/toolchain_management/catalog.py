@@ -34,7 +34,16 @@ FIELDS: dict[str, dict[str, type]] = {
         "link": bool,
         "trusted": bool,
     },
-    "casks": {"name": str, "desc": str, "note": str, "hold": str, "trusted": bool, "args": dict},
+    "casks": {
+        "name": str,
+        "desc": str,
+        "note": str,
+        "hold": str,
+        "trusted": bool,
+        "args": dict,
+        "apps": list,
+        "paths": list,
+    },
     "mas": {"name": str, "id": int},
     "go": {"name": str},
     "npm": {
@@ -73,6 +82,8 @@ class Unmanaged:
     source: str
     owner: str
     note: str = ""
+    apps: tuple[str, ...] = ()
+    paths: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -227,13 +238,33 @@ def _check_entry(key: str, entry: object, root: Path) -> str:
         raise CatalogError(f"{where}: version is required")
     if key == "formulae" and entry.get("restart_service", "changed") != "changed":
         raise CatalogError(f'{where}: restart_service must be "changed"')
-    if key == "casks" and "args" in entry:
-        _check_cask_args(where, entry["args"])
+    if key == "casks":
+        if "args" in entry:
+            _check_cask_args(where, entry["args"])
+        for field in ("apps", "paths"):
+            if field in entry:
+                _check_claims(where, field, entry[field])
     if key == "uv":
         _check_uv(where, entry, root)
     if "moves_with" in entry and not all(isinstance(v, str) and v for v in entry["moves_with"]):
         raise CatalogError(f"{where}: moves_with must be a list of non-empty strings")
     return name
+
+
+def _check_claims(where: str, field: str, value: object) -> tuple[str, ...]:
+    """apps and paths: non-empty lists of absolute paths that claim installed software."""
+    if not isinstance(value, list) or not value:
+        raise CatalogError(f"{where}: {field} must be a non-empty list of absolute paths")
+    for path in value:
+        if not isinstance(path, str) or not path or "\n" in path:
+            raise CatalogError(f"{where}: {field} must be a non-empty list of absolute paths")
+        if field == "apps":
+            inside = path.removeprefix("/Applications/")
+            if inside == path or "/" in inside or not inside.endswith(".app") or inside == ".app":
+                raise CatalogError(f"{where}: {field} must name /Applications/<name>.app bundles")
+        elif not (path.startswith("/") or path.startswith("~/")):
+            raise CatalogError(f"{where}: {field} must be a non-empty list of absolute paths")
+    return tuple(value)
 
 
 def _check_cask_args(where: str, args: dict) -> None:
@@ -387,10 +418,17 @@ def _table(raw: dict, key: str, allowed: set[str]) -> dict:
 def _unmanaged(item: object) -> Unmanaged:
     if not isinstance(item, dict):
         raise CatalogError("policy.toml: unmanaged entries must be tables")
-    unknown = set(item) - {"source", "owner", "note"}
+    unknown = set(item) - {"source", "owner", "note", "apps", "paths"}
     if unknown:
         raise CatalogError(f"policy.toml: unmanaged: unknown key(s): {', '.join(sorted(unknown))}")
     values = [item.get(key, "") for key in ("source", "owner", "note")]
     if not all(isinstance(v, str) and "\n" not in v for v in values) or not all(values[:2]):
         raise CatalogError("policy.toml: each unmanaged entry needs a one-line source and owner")
-    return Unmanaged(*values)
+    claims = {
+        field: _check_claims(f"policy.toml: unmanaged {values[0]}", field, item[field])
+        for field in ("apps", "paths")
+        if field in item
+    }
+    return Unmanaged(
+        values[0], values[1], values[2], claims.get("apps", ()), claims.get("paths", ())
+    )

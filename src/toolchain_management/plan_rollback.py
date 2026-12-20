@@ -36,7 +36,18 @@ def _rollback_action(
         return _npm_rollback(env, folder, item, key, observations)
     if channel == "mise":
         return _mise_rollback(env, folder, item, key)
+    if channel in ("formula", "cask"):
+        return _homebrew_rollback(item, key)
     raise PlanError(f"no rollback for channel {channel!r}")
+
+
+def _homebrew_rollback(item: dict, key: str) -> dict:
+    state = item.get("state") or {}
+    keg = state.get("keg")
+    where = f"; replaced keg {keg}" if keg else ""
+    raise PlanError(
+        f"no rollback offered for {key}{where}: Homebrew rollback is not rehearsed on this host"
+    )
 
 
 def _uv_rollback(env: Env, folder: Path, item: dict, work: Path, key: str) -> dict:

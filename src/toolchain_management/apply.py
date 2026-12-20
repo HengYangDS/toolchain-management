@@ -15,7 +15,7 @@ from pathlib import Path
 from toolchain_management import gates
 from toolchain_management import plan as planning
 from toolchain_management.catalog import Check
-from toolchain_management.channels import mise, npm, uv
+from toolchain_management.channels import homebrew, mise, npm, uv
 from toolchain_management.process import fetch_status
 from toolchain_management.requirements import normalize_name, requirement_text
 
@@ -123,6 +123,17 @@ def _verify(env: Env, action: dict) -> tuple[bool, str]:
         if "config_sha256" in want and _sha(text) != want["config_sha256"]:
             return False, f"{config} differs from the config before the plan"
         return True, f"{want['name']} {want['installed']} (request {want['requested']})"
+    if channel in ("formula", "cask"):
+        version = homebrew.installed_version(channel, want["name"], env.run)
+        if version != want["installed"]:
+            return False, f"installed {version}, wanted {want['installed']}"
+        missing = [bundle for bundle in want.get("bundles", []) if not Path(bundle).is_dir()]
+        if missing:
+            return False, "missing bundle(s): " + ", ".join(missing)
+        detail = f"{want['name']} {version}"
+        if want.get("bundles"):
+            detail += f", {len(want['bundles'])} bundle(s) present"
+        return True, detail
     return False, f"no verify for channel {channel!r}"
 
 
@@ -308,12 +319,35 @@ def report(result: dict) -> str:
             f"in {item['file']}"
         )
     if result.get("checks") and any(not c["ok"] for c in result["checks"]):
-        lines.append(
-            "A check failed after the actions ran. Apply never rolls back by itself; "
-            f"plan rollback {result['id']} to undo, or keep the change and fix the check."
-        )
+        if _homebrew(result):
+            lines.append(
+                "A check failed after the actions ran. Apply never rolls back by itself; "
+                + _undo(result)
+            )
+        else:
+            lines.append(
+                "A check failed after the actions ran. Apply never rolls back by itself; "
+                f"plan rollback {result['id']} to undo, or keep the change and fix the check."
+            )
     if status in ("failed", "verify_failed"):
-        lines.append(
-            f"Apply stopped at the first failure. Plan rollback {result['id']} to undo what ran."
-        )
+        lines.append(f"Apply stopped at the first failure. {_undo(result)}")
     return "\n".join(lines)
+
+
+def _homebrew(result: dict) -> bool:
+    return any(item.get("channel") in ("formula", "cask") for item in result["actions"])
+
+
+def _undo(result: dict) -> str:
+    if not _homebrew(result):
+        return f"Plan rollback {result['id']} to undo what ran."
+    kegs = [
+        f"{item['key']} ({item['state']['keg']})"
+        for item in result["actions"]
+        if (item.get("state") or {}).get("keg")
+    ]
+    return (
+        "Homebrew rollback is not offered on this host"
+        + ("; replaced keg: " + ", ".join(kegs) if kegs else "")
+        + "."
+    )

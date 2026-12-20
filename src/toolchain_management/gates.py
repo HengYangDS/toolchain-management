@@ -11,7 +11,14 @@ from toolchain_management.requirements import resolve
 
 ACKABLE = ("age", "in-use", "proof-bound", "coordinate")
 # Native settings that keep the package managers from asking questions; stdin is closed anyway.
-ACTION_ENV = {"UV_NO_PROGRESS": "1", "CI": "1", "npm_config_update_notifier": "false"}
+ACTION_ENV = {
+    "UV_NO_PROGRESS": "1",
+    "CI": "1",
+    "npm_config_update_notifier": "false",
+    "HOMEBREW_NO_AUTO_UPDATE": "1",
+    "HOMEBREW_NO_ENV_HINTS": "1",
+    "HOMEBREW_NO_INSTALL_CLEANUP": "1",
+}
 _UNITS = {"K": 2**-20, "M": 2**-10, "G": 1.0, "T": 2**10}
 
 
@@ -76,6 +83,26 @@ def in_use(paths: list[str], run: Runner) -> tuple[list[int], str | None]:
     return sorted(pids), None
 
 
+def lsof_loaded(paths: list[str], run: Runner) -> tuple[list[tuple[int, str]], str | None]:
+    """(pid, path) pairs of processes whose loaded text file lies under one of the paths."""
+    if not paths:
+        return [], None
+    code, out, err = run(["lsof", "-nP", "-d", "txt"], 60, None)
+    if code not in (0, 1):
+        return [], f"lsof failed: {err.strip() or code}"
+    roots = [path.rstrip("/") + "/" for path in paths]
+    found = []
+    for line in out.splitlines():
+        parts = line.split(None, 8)
+        if len(parts) < 9 or not parts[1].isdigit():
+            continue
+        name = parts[8].strip()
+        root = next((r for r in roots if name.startswith(r)), None)
+        if root:
+            found.append((int(parts[1]), root[:-1]))
+    return found, None
+
+
 def age_ok(action: dict, now: datetime, age_hours: int) -> bool | None:
     published = action.get("published")
     if not published:
@@ -113,6 +140,7 @@ def evaluate(
         _follows(catalog, actions, upgrades),
         _age(upgrades, now, age_hours, acks, owner_words),
         _in_use(actions, acks, run),
+        _app_running(actions, run),
         _proof_bound(policy, upgrades, acks),
         _coordinate(policy, upgrades, acks),
     ]
@@ -189,17 +217,45 @@ def _age(
 
 def _in_use(actions: list[dict], acks: frozenset[str], run: Runner) -> dict:
     found: dict[int, str] = {}
+    owners: dict[str, str] = {}
     for action in actions:
         pids, error = in_use(action.get("in_use_paths", []), run)
         if error:
             return _result("in-use", False, False, error)
         for pid in pids:
             found.setdefault(pid, action["key"])
+        for path in action.get("in_use_lsof", []):
+            owners.setdefault(path.rstrip("/"), action["key"])
+    if owners:
+        loaded, error = lsof_loaded(list(owners), run)
+        if error:
+            return _result("in-use", False, False, error)
+        for pid, path in loaded:
+            found.setdefault(pid, owners[path])
     if not found:
         return _result("in-use", True, False, "no process runs from what the batch replaces")
     listed = ", ".join(f"pid {pid} ({key})" for pid, key in sorted(found.items()))
     ok = "in-use" in acks
     return _result("in-use", ok, False, f"in use: {listed}", acked=ok)
+
+
+def _app_running(actions: list[dict], run: Runner) -> dict:
+    bundles = [bundle for action in actions for bundle in action.get("app_bundles", [])]
+    found: dict[int, str] = {}
+    for bundle in bundles:
+        code, out, err = run(["pgrep", "-f", re.escape(bundle + "/Contents/")], 30, None)
+        if code == 0:
+            for part in out.split():
+                if part.isdigit():
+                    found.setdefault(int(part), bundle)
+        elif code != 1:
+            return _result(
+                "app-running", False, True, f"pgrep failed for {bundle}: {err.strip() or code}"
+            )
+    if not found:
+        return _result("app-running", True, True, "no cask app is running")
+    listed = ", ".join(f"pid {pid} ({bundle})" for pid, bundle in sorted(found.items()))
+    return _result("app-running", False, True, f"running: {listed}")
 
 
 def _proof_bound(policy: Policy, actions: list[dict], acks: frozenset[str]) -> dict:

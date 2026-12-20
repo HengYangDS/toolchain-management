@@ -27,19 +27,19 @@ and adds read-only ownership discovery to `status`; this Change is its first.
 
 ## Decision
 
-- One Homebrew item is one action: `formula:<name>` runs `brew upgrade --formula <name>` and
-  `cask:<token>` runs `brew upgrade --cask <token>`, each with the native no-prompt settings and
+- One Homebrew item is one action: `formula:<name>` runs Homebrew's upgrade of that formula and
+  `cask:<token>` Homebrew's upgrade of that cask, each with the native no-prompt settings and
   `HOMEBREW_NO_AUTO_UPDATE=1`, `HOMEBREW_NO_ENV_HINTS=1` and `HOMEBREW_NO_INSTALL_CLEANUP=1`. A
   formula pinned by Homebrew is a hold: an explicit target is refused naming the pin, and a
   whole-channel plan skips it.
-- A cask action names its `/Applications` bundles, read from `brew info --json=v2 --cask` and
-  the cask entry's `apps`; a formula action names its keg under `brew --cellar`. Verify reads the
+- A cask action names its `/Applications` bundles, read from Homebrew's cask info and the
+  cask entry's `apps`; a formula action names its keg under Homebrew's cellar. Verify reads the
   installed version back and, for a cask, checks each bundle exists.
 - The gates are actor, memory, hold, follows, age, in-use, app-running, proof-bound and
-  coordinate. `in-use` gains the keg probe (`pgrep -f` on the keg and `lsof -nP -d txt` under
-  it). `app-running` is automatic and never acknowledged: `pgrep -f` on
-  `/Applications/<App>.app/Contents/` for each bundle refuses the batch, covering helper
-  processes.
+  coordinate. `in-use` gains the keg probe (a process command line naming the keg, and open
+  text files under it). `app-running` is automatic and never acknowledged: a process command
+  line naming `/Applications/<App>.app/Contents/` for any bundle refuses the batch, covering
+  helper processes.
 - Homebrew rollback is not offered. Homebrew has no native downgrade; the plan says so, the
   receipt keeps the old keg path, and `plan rollback` refuses a receipt holding a formula or
   cask action, naming the keg. Rollback is offered only by a later Change after the rehearsal

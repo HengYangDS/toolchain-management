@@ -14,13 +14,13 @@ relations:
 # DR-0005: Homebrew Formulae and Casks Plan, Apply and Ownership Discovery
 
 Purpose: preserve how phase 3 brings Homebrew formulae and casks under the plan-and-apply
-contract, why Homebrew rollback is not offered yet, and what `toolchain status` reports as
+contract, why Homebrew rollback is not offered yet, and what the status report names as
 unclaimed.
 
 ## Context
 
 DR-0004 fixed the plan-and-apply contract for uv, npm and mise. On 2026-12-20 the owner upgraded
-four Homebrew items by hand with no receipt, and `toolchain status` could name only the declared
+four Homebrew items by hand with no receipt, and the status report could name only the declared
 owners, not the apps and PATH executables that nothing claims. The phase 3 design of 2026-12-20
 (`~/projects/handoffs/2026-12-20-toolchain-phase3/design.md`) gives Homebrew the same contract
 and adds read-only ownership discovery to `status`; this Change is its first.
@@ -41,7 +41,7 @@ and adds read-only ownership discovery to `status`; this Change is its first.
   line naming `/Applications/<App>.app/Contents/` for any bundle refuses the batch, covering
   helper processes.
 - Homebrew rollback is not offered. Homebrew has no native downgrade; the plan says so, the
-  receipt keeps the old keg path, and `plan rollback` refuses a receipt holding a formula or
+  receipt keeps the old keg path, and the rollback planner refuses a receipt holding a formula or
   cask action, naming the keg. Rollback is offered only by a later Change after the rehearsal
   (task 7.2) passes and the guide's rollback table records the native command.
 - Ownership discovery is read-only. It lists `/Applications` app bundles claimed by no declared

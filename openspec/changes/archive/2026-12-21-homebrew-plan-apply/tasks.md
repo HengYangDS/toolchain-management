@@ -51,7 +51,7 @@
 
 - [x] 6.1 Run `mise run check`; done when the suite, coverage, OpenSpec validation and Prettier
       pass.
-- [ ] 6.2 Have a reviewer who has not seen the Change review the whole diff; done when each
+- [x] 6.2 Have a reviewer who has not seen the Change review the whole diff; done when each
       finding is answered in code or in this design.
 
 ## 7. Host rehearsal

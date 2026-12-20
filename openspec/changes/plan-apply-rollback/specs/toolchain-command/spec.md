@@ -21,16 +21,21 @@ software only through the plan-and-apply contract.
 ### Requirement: Output and exit codes are the same contract on every verb
 
 Every verb except `export` SHALL print a short English report, or with `--json` one JSON object
-holding the same result. The exit code SHALL be 1 when a channel could not be read, and for
-`reconcile` and `status` also when the host differs from the catalog; 2 for a usage error or a
-catalog that cannot be loaded; and 0 otherwise. Newer versions are the census's result, not a
-finding.
+holding the same result. Exit code SHALL be 1 when a channel could not be read; for `reconcile`
+and `status` also when the host differs from the catalog; for `status` also when discovery finds
+anything unclaimed or unread; 2 for a usage error or an unloadable catalog; and 0 otherwise.
+Newer versions are the census's result, not a finding.
 
 #### Scenario: One channel cannot be read
 
 - **WHEN** one package manager fails or times out during `reconcile` or `census`
 - **THEN** that channel reports its error, every other channel is still read and reported, and the
   command exits 1
+
+#### Scenario: The catalog agrees but an app is unclaimed
+
+- **WHEN** every channel agrees with the catalog and `/Applications` holds an app no claim covers
+- **THEN** status reports the app as unclaimed and exits 1
 
 ### Requirement: Reconcile compares the catalog with the installed host
 

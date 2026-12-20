@@ -74,5 +74,6 @@ and adds read-only ownership discovery to `status`; this Change is its first.
 ## Evidence and Revisit
 
 Decided by the repository's owner on 2026-12-20 with the approval of the phase 3 design. The
-OpenSpec Change `homebrew-plan-apply` carries it. Revisit when the Homebrew rollback rehearsal
-passes, or when a channel needs a gate that cannot reuse this order.
+OpenSpec Change `homebrew-plan-apply` carries it. The rehearsal passed on 2026-12-20
+(`libngtcp2` 1.26.0 -> 1.27.0 -> 1.26.0, old keg kept), so a later Change offers Homebrew
+rollback; revisit when a channel needs a gate that cannot reuse this order.

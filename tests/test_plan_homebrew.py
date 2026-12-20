@@ -142,6 +142,43 @@ class HomebrewPlan(unittest.TestCase):
         declared = plan.build(env, {"kind": "upgrade", "targets": ["cask:win"], "packages": []})
         self.assertEqual(declared["actions"][0]["app_bundles"], ["/Applications/Windows App.app"])
 
+    def test_pinned_explicit_target_outside_outdated_is_refused(self):
+        outdated = {
+            "formulae": [r for r in OUTDATED["formulae"] if r["name"] != "pinny"],
+            "casks": [],
+        }
+        pinned = {
+            "name": "pinny",
+            "installed_versions": ["1.0"],
+            "current_version": "1.0",
+            "pinned": True,
+            "pinned_version": "1.0",
+        }
+        env = self.env(
+            extra={
+                ("brew", "outdated", "--json=v2"): (0, json.dumps(outdated), ""),
+                ("brew", "info", "--json=v2", "--formula", "pinny"): (
+                    0,
+                    json.dumps({"formulae": [pinned]}),
+                    "",
+                ),
+            }
+        )
+        with self.assertRaisesRegex(plan.PlanError, "pinned in Homebrew at 1.0"):
+            plan.build(env, {"kind": "upgrade", "targets": ["formula:pinny"], "packages": []})
+
+    def test_formula_probes_every_installed_keg(self):
+        outdated = {"formulae": [OUTDATED["formulae"][0]], "casks": []}
+        outdated["formulae"][0] = {**outdated["formulae"][0], "installed_versions": ["1.6", "1.7"]}
+        env = self.env(extra={("brew", "outdated", "--json=v2"): (0, json.dumps(outdated), "")})
+        (action,) = plan.build(env, {"kind": "upgrade", "targets": ["formula:jq"], "packages": []})[
+            "actions"
+        ]
+        kegs = ["/opt/homebrew/Cellar/jq/1.6", "/opt/homebrew/Cellar/jq/1.7"]
+        self.assertEqual(action["in_use_paths"], kegs)
+        self.assertEqual(action["in_use_lsof"], kegs)
+        self.assertEqual(action["before"]["state"]["keg"], kegs[-1])
+
     def test_whole_channel_plans_outdated_and_skips_pinned(self):
         env = self.env()
         built = plan.build(env, {"kind": "upgrade", "targets": [], "packages": []})
@@ -217,13 +254,21 @@ class Helpers(unittest.TestCase):
             homebrew.app_bundles(
                 [
                     {"app": ["Orca.app"], "target": "/Applications/Orca.app"},
+                    {"app": ["Hermes Agent.app"], "target": "/Applications/Hermes Agent.app"},
+                    {"app": ["Foo.app"], "target": "Bar Baz.app"},
                     {"app": ["NoTarget.app"]},
                     {"binary": [{"target": "/usr/local/bin/orca"}]},
                     {"uninstall": [{"delete": ["/Applications/AweSun.app"]}]},
                     {"pkg": ["quarto.pkg"]},
                 ]
             ),
-            ["/Applications/AweSun.app", "/Applications/NoTarget.app", "/Applications/Orca.app"],
+            [
+                "/Applications/AweSun.app",
+                "/Applications/Bar Baz.app",
+                "/Applications/Hermes Agent.app",
+                "/Applications/NoTarget.app",
+                "/Applications/Orca.app",
+            ],
         )
 
     def test_installed_version_info_and_commands(self):

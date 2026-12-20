@@ -42,8 +42,12 @@ def _cask_claims(catalog: Catalog, run: Runner, applications: str) -> tuple[list
     code, out, err = run(cmd, homebrew.CENSUS_TIMEOUT, homebrew.ENV)
     if code:
         return [], [f"brew info --json=v2 --cask: {err.strip() or code}"]
-    records = {}
-    for record in json.loads(out or "{}").get("casks", []):
+    try:
+        records = {}
+        data = json.loads(out or "{}")
+    except ValueError as error:
+        return [], [f"brew info --json=v2 --cask: invalid JSON: {error}"]
+    for record in data.get("casks", []):
         for key in (record.get("token"), record.get("full_token")):
             if key:
                 records[key] = record
@@ -159,15 +163,19 @@ def discover(
     found_prefixes, prefix_errors = prefixes(run)
     bundles = _apps(Path(applications))
     apps = []
-    if not errors:
-        for app in bundles:
-            if (Path(app) / "Contents" / "_MASReceipt").exists():
-                continue
-            if any(_overlaps(app, claim) for claim in claims):
-                continue
-            apps.append({"path": app})
     executables = []
-    if not prefix_errors:
-        roots = (os.environ.get("PATH", "") if path is None else path).split(os.pathsep)
-        executables = _executables(roots, claims, found_prefixes, bundles)
+    if not errors:
+        store = [app for app in bundles if (Path(app) / "Contents" / "_MASReceipt").exists()]
+        claimed = [
+            app
+            for app in bundles
+            if app not in store and any(_overlaps(app, claim) for claim in claims)
+        ]
+        apps = [{"path": app} for app in bundles if app not in store and app not in claimed]
+        # An unread cask source could claim any executable, so none is called unclaimed.
+        if not prefix_errors:
+            roots = (os.environ.get("PATH", "") if path is None else path).split(os.pathsep)
+            executables = _executables(
+                roots, claims + store + claimed, found_prefixes, [item["path"] for item in apps]
+            )
     return {"apps": apps, "executables": executables, "errors": errors + prefix_errors}

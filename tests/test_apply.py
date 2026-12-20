@@ -486,6 +486,42 @@ class Verify(unittest.TestCase):
         self.assertIn("Homebrew rollback is not offered on this host", text)
         self.assertIn("/opt/homebrew/Cellar/jq/1.7", text)
         self.assertNotIn("Plan rollback", text)
+        mixed = {
+            **result,
+            "actions": [
+                {
+                    "key": "uv:tool",
+                    "channel": "uv",
+                    "state": {"installed": "1.0"},
+                    "status": "ok",
+                    "from": "1.0",
+                    "to": "1.1",
+                },
+                {
+                    "key": "formula:jq",
+                    "channel": "formula",
+                    "state": {"installed": "1.7", "keg": "/opt/homebrew/Cellar/jq/1.7"},
+                    "status": "failed",
+                    "from": "1.7",
+                    "to": "1.8",
+                    "exit": 1,
+                    "stderr": "boom",
+                },
+                {
+                    "key": "formula:just",
+                    "channel": "formula",
+                    "state": {"installed": "1.59", "keg": "/opt/homebrew/Cellar/just/1.59"},
+                    "status": "not_run",
+                    "from": "1.59",
+                    "to": "1.60",
+                },
+            ],
+        }
+        mixed_text = applying.report(mixed)
+        undo = mixed_text.split("Apply stopped", 1)[1]
+        self.assertIn("Plan rollback r1 to undo the other actions.", undo)
+        self.assertIn("/opt/homebrew/Cellar/jq/1.7", undo)
+        self.assertNotIn("/opt/homebrew/Cellar/just/1.59", undo)
 
 
 if __name__ == "__main__":

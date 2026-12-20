@@ -4,9 +4,9 @@
 
 `policy.toml` SHALL list, as `[[unmanaged]]` entries with a `source` and an `owner`, each source
 of host software that the catalog does not manage, so that a source is either declared in
-`tools.toml` or named with its owner. An entry SHALL also accept `apps` and `paths`, non-empty
-lists of absolute paths (`~/` allowed) claiming installed apps and PATH executables; any other
-key or malformed value SHALL be refused naming the entry and the key.
+`tools.toml` or named with its owner. An entry SHALL also accept `apps` (non-empty `/Applications/<name>.app`
+paths) and `paths` (non-empty absolute paths, `~/` allowed), claiming installed apps and PATH
+executables; any other key or malformed value SHALL be refused naming the entry and the key.
 
 #### Scenario: A reader asks who updates Skills
 
@@ -22,8 +22,9 @@ key or malformed value SHALL be refused naming the entry and the key.
 
 ### Requirement: Catalog entries declare the installed paths they claim
 
-Cask entries SHALL accept `apps` and `paths`, non-empty lists of absolute paths (`~/` allowed)
-that claim installed apps and PATH executables under them for ownership discovery. Any other
+Cask entries SHALL accept `apps` (non-empty `/Applications/<name>.app` paths) and `paths`
+(non-empty absolute paths, `~/` allowed) that claim installed apps and PATH executables under
+them for ownership discovery. Any other
 channel carrying either field, or a malformed value, SHALL be refused naming the file, channel,
 entry and field.
 

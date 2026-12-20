@@ -61,6 +61,11 @@ class Discovery(unittest.TestCase):
             self.bin / "orphan", str(self.apps / "Orphan.app" / "Contents" / "MacOS" / "orphan")
         )
         executable(self.bin / "quarto", str(self.apps / "quarto" / "bin" / "quarto"))
+        executable(
+            self.bin / "storetool",
+            str(self.apps / "Store.app" / "Contents" / "MacOS" / "storetool"),
+        )
+        executable(self.apps / "Store.app" / "Contents" / "MacOS" / "storetool")
         executable(self.prefix_bin / "brew-tool")
         (self.bin / "notes.txt").write_text("not executable", encoding="utf-8")
         self.replies = {
@@ -148,8 +153,22 @@ class Discovery(unittest.TestCase):
     def test_unread_cask_source_reports_no_apps(self):
         found = self.discover({("brew", "info", "--json=v2", "--cask"): (1, "", "brew broke")})
         self.assertEqual(found["apps"], [])
+        self.assertEqual(found["executables"], [])
         self.assertTrue(any("brew broke" in e for e in found["errors"]))
-        self.assertTrue(found["executables"])
+
+    def test_malformed_cask_json_is_an_unread_source(self):
+        found = self.discover({("brew", "info", "--json=v2", "--cask"): (0, "not json", "")})
+        self.assertEqual(found["apps"], [])
+        self.assertEqual(found["executables"], [])
+        self.assertTrue(any("invalid JSON" in e for e in found["errors"]))
+
+    def test_executable_into_an_app_store_app_is_claimed(self):
+        executable(self.apps / "Store.app" / "Contents" / "MacOS" / "storetool")
+        found = self.discover(path=str(self.bin))
+        self.assertEqual(
+            [e["path"] for e in found["executables"]],
+            [str(self.bin / "mystery"), str(self.bin / "orphan")],
+        )
 
     def test_mise_doctor_exit_one_still_reads_its_dirs(self):
         found = self.discover(

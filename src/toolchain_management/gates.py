@@ -88,7 +88,7 @@ def lsof_loaded(paths: list[str], run: Runner) -> tuple[list[tuple[int, str]], s
     if not paths:
         return [], None
     code, out, err = run(["lsof", "-nP", "-d", "txt"], 60, None)
-    if code not in (0, 1):
+    if code not in (0, 1) or (code == 1 and err.strip()):
         return [], f"lsof failed: {err.strip() or code}"
     roots = [path.rstrip("/") + "/" for path in paths]
     found = []

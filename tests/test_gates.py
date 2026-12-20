@@ -130,6 +130,9 @@ class Readings(unittest.TestCase):
         pids, error = gates.lsof_loaded(["/k"], runner({("lsof",): (2, "", "lsof: bad")}))
         self.assertEqual(pids, [])
         self.assertIn("lsof failed", error)
+        pids, error = gates.lsof_loaded(["/k"], runner({("lsof",): (1, "", "lsof: cannot stat")}))
+        self.assertEqual(pids, [])
+        self.assertIn("lsof: cannot stat", error)
 
 
 class Evaluate(unittest.TestCase):

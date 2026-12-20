@@ -75,7 +75,7 @@ and that every bundle the cask declares exists under `/Applications`.
 Homebrew has no native downgrade. The plan's notes say "no rollback offered: Homebrew rollback
 is not rehearsed on this host", the receipt keeps the old keg path, and `plan rollback` refuses a
 receipt holding a formula or cask action, naming the keg when one was recorded. The Change's
-task 7.4 rehearses one formula rollback on this host after the first real batch and records the
+task 7.2 rehearses one formula rollback on this host after the first real batch and records the
 native command in the guide's rollback table; rollback is offered only by a later Change once
 that passes.
 
@@ -116,7 +116,7 @@ not name are declared as `apps` or `paths` on that cask entry; the rest is decla
   not acknowledged by design (D3).
 - A cask whose artifacts name no `/Applications` bundle and whose entry declares no `apps` has no
   `app-running` probe; its upgrade is still gated by `age`, `hold` and the `cask:*` checks.
-- Homebrew rollback is not available through the product until task 7.4 passes; a failed batch
+- Homebrew rollback is not available through the product until task 7.2 passes; a failed batch
   says what the old keg path was.
 - Discovery reads Homebrew's cask metadata for every declared cask on each `status`; a Homebrew
   failure reports the discovery as unread rather than claiming everything.
@@ -125,4 +125,4 @@ not name are declared as `apps` or `paths` on that cask entry; the rest is decla
 
 Land through ETHOS, publish to GitHub, reinstall the installed `toolchain` uv tool from the
 accepted checkout, then run the first real Homebrew batch through `plan` and `apply` after the
-owner's yes, and rehearse the formula rollback (task 7.4).
+owner's yes, and rehearse the formula rollback (task 7.2).

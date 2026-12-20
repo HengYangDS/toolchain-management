@@ -43,7 +43,7 @@ and adds read-only ownership discovery to `status`; this Change is its first.
 - Homebrew rollback is not offered. Homebrew has no native downgrade; the plan says so, the
   receipt keeps the old keg path, and `plan rollback` refuses a receipt holding a formula or
   cask action, naming the keg. Rollback is offered only by a later Change after the rehearsal
-  (task 7.4) passes and the guide's rollback table records the native command.
+  (task 7.2) passes and the guide's rollback table records the native command.
 - Ownership discovery is read-only. It lists `/Applications` app bundles claimed by no declared
   cask's artifacts, `apps` or `paths`, no App Store receipt and no `[[unmanaged]]` entry, and
   PATH executables outside the channel prefixes and system directories whose resolved path no

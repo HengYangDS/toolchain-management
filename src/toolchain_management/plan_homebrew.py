@@ -35,6 +35,11 @@ def _plan_homebrew(
             raise PlanError(f"{kind}:{raw} is not declared in the catalog")
         record = by_name.get(raw) or by_name.get(short(raw))
         if not record:
+            if explicit:
+                found = homebrew.info(env.run, kind, raw)
+                if found.get("pinned"):
+                    pin = found.get("pinned_version") or found["installed_versions"][-1]
+                    raise PlanError(f"{kind}:{raw} is pinned in Homebrew at {pin}; unpin it first")
             continue
         installed = record["installed_versions"][-1]
         if record.get("pinned"):
@@ -55,10 +60,10 @@ def _plan_homebrew(
         in_use_lsof: list[str] = []
         app_bundles: list[str] = []
         if kind == "formula":
-            path = homebrew.keg(cellar, raw, installed)
-            state["keg"] = path
-            in_use_paths = [path]
-            in_use_lsof = [path]
+            kegs = [homebrew.keg(cellar, raw, version) for version in record["installed_versions"]]
+            state["keg"] = kegs[-1]
+            in_use_paths = kegs
+            in_use_lsof = kegs
         else:
             record_info = homebrew.info(env.run, "cask", raw)
             app_bundles = sorted(

@@ -207,6 +207,14 @@ class Policy(unittest.TestCase):
                 {**POLICY, "unmanaged": [{"source": "x", "owner": "y", "paths": []}]},
                 "non-empty list of absolute paths",
             ),
+            (
+                {**POLICY, "unmanaged": [{"source": "x", "owner": "y", "paths": ["/"]}]},
+                "must name a path below",
+            ),
+            (
+                {**POLICY, "unmanaged": [{"source": "x", "owner": "y", "paths": ["~/"]}]},
+                "must name a path below",
+            ),
             ({"execution": {"actors": []}}, "age.source"),
         ]
         for policy, pattern in cases:

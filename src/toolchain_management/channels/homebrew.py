@@ -130,7 +130,7 @@ def tap_arrival(gh: Callable[[str], object], repo: str, path: str) -> str:
     return commit["commit"]["committer"]["date"]
 
 
-BUNDLE = re.compile(r"/Applications/[^/\s]+?\.app(?=/|$)")
+BUNDLE = re.compile(r"/Applications/[^/\n]+?\.app(?=/|$)")
 FLAGS = {"formula": "--formula", "cask": "--cask"}
 KEYS = {"formula": "formulae", "cask": "casks"}
 
@@ -138,7 +138,10 @@ KEYS = {"formula": "formulae", "cask": "casks"}
 def outdated(run: Runner) -> dict[str, list[dict]]:
     """The outdated formulae and casks; without --greedy, self-updating casks stay out."""
     out = checked(run(["brew", "outdated", "--json=v2"], CENSUS_TIMEOUT, ENV), "brew outdated")
-    data = json.loads(out or "{}")
+    try:
+        data = json.loads(out or "{}")
+    except ValueError as error:
+        raise RuntimeError(f"brew outdated returned invalid JSON: {error}") from error
     return {"formula": list(data.get("formulae", [])), "cask": list(data.get("casks", []))}
 
 
@@ -163,7 +166,10 @@ def info(run: Runner, kind: str, name: str) -> dict:
     out = checked(
         run(["brew", "info", "--json=v2", flag, name], CENSUS_TIMEOUT, ENV), f"brew info {name}"
     )
-    records = json.loads(out or "{}").get(KEYS[kind], [])
+    try:
+        records = json.loads(out or "{}").get(KEYS[kind], [])
+    except ValueError as error:
+        raise RuntimeError(f"brew info {name} returned invalid JSON: {error}") from error
     return records[0] if records else {}
 
 
@@ -185,11 +191,19 @@ def app_bundles(artifacts: object) -> list[str]:
     for text in _strings(artifacts):
         found.update(BUNDLE.findall(text))
     for item in artifacts if isinstance(artifacts, list) else []:
-        if isinstance(item, dict) and "app" in item and "target" not in item:
-            names = item["app"] if isinstance(item["app"], list) else [item["app"]]
-            for name in names:
-                if isinstance(name, str) and name:
-                    found.add(f"/Applications/{name if name.endswith('.app') else name + '.app'}")
+        if not (isinstance(item, dict) and "app" in item):
+            continue
+        target = item.get("target")
+        if isinstance(target, str) and target:
+            if target.startswith("/"):
+                found.add(target.rstrip("/"))
+            elif not target.startswith("~"):
+                found.add("/Applications/" + target.rstrip("/"))
+            continue
+        names = item["app"] if isinstance(item["app"], list) else [item["app"]]
+        for name in names:
+            if isinstance(name, str) and name:
+                found.add(f"/Applications/{name if name.endswith('.app') else name + '.app'}")
     return sorted(found)
 
 

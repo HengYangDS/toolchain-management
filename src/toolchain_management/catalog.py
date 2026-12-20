@@ -262,6 +262,8 @@ def _check_claims(where: str, field: str, value: object) -> tuple[str, ...]:
             inside = path.removeprefix("/Applications/")
             if inside == path or "/" in inside or not inside.endswith(".app") or inside == ".app":
                 raise CatalogError(f"{where}: {field} must name /Applications/<name>.app bundles")
+        elif path.rstrip("/") in ("", "~"):
+            raise CatalogError(f"{where}: {field} must name a path below / or ~/")
         elif not (path.startswith("/") or path.startswith("~/")):
             raise CatalogError(f"{where}: {field} must be a non-empty list of absolute paths")
     return tuple(value)

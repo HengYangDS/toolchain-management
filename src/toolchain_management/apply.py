@@ -335,19 +335,28 @@ def report(result: dict) -> str:
 
 
 def _homebrew(result: dict) -> bool:
-    return any(item.get("channel") in ("formula", "cask") for item in result["actions"])
+    return any(
+        item.get("channel") in ("formula", "cask")
+        for item in result["actions"]
+        if item["status"] != "not_run"
+    )
 
 
 def _undo(result: dict) -> str:
-    if not _homebrew(result):
-        return f"Plan rollback {result['id']} to undo what ran."
-    kegs = [
-        f"{item['key']} ({item['state']['keg']})"
-        for item in result["actions"]
-        if (item.get("state") or {}).get("keg")
-    ]
-    return (
-        "Homebrew rollback is not offered on this host"
-        + ("; replaced keg: " + ", ".join(kegs) if kegs else "")
-        + "."
-    )
+    ran = [item for item in result["actions"] if item["status"] != "not_run"]
+    homebrew = [item for item in ran if item.get("channel") in ("formula", "cask")]
+    parts = []
+    if len(ran) > len(homebrew):
+        parts.append(f"Plan rollback {result['id']} to undo the other actions.")
+    if homebrew:
+        kegs = [
+            f"{item['key']} ({item['state']['keg']})"
+            for item in homebrew
+            if (item.get("state") or {}).get("keg")
+        ]
+        parts.append(
+            "Homebrew rollback is not offered on this host"
+            + ("; replaced keg: " + ", ".join(kegs) if kegs else "")
+            + "."
+        )
+    return " ".join(parts) or "Nothing ran."

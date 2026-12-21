@@ -1,6 +1,7 @@
-"""Plan builders for npm and mise, with the host replaced."""
+"""Plan builders for npm, mise and pnpm, with the host replaced."""
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -245,3 +246,225 @@ class OtherChannels(unittest.TestCase):
         self.assertEqual(action["verify"]["requested"], "0.30.0")
         self.assertNotIn("config_sha256", action["verify"])
         self.assertTrue(any("latest" in note for note in action["notes"]))
+
+
+class PnpmChannel(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = Path(self.folder.name)
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def pnpm_env(self, installed="1.0.0", latest="2.0.0", enabled=True, service=True, backup=True):
+        dependencies = (
+            {
+                "paperclipai": {
+                    "version": installed,
+                    "path": "/g/1374/node_modules/paperclipai",
+                }
+            }
+            if installed
+            else {}
+        )
+        replies = {
+            ("pnpm", "ls"): (
+                0,
+                json.dumps([{"path": "/g/v11", "dependencies": dependencies}]),
+                "",
+            ),
+            ("pnpm", "bin", "-g"): (0, "/Users/x/Library/pnpm\n", ""),
+            ("launchctl", "print-disabled"): (
+                0,
+                f'\t\t"ing.paperclip.paperclipai" => {"enabled" if enabled else "disabled"}\n',
+                "",
+            ),
+        }
+        document = {
+            "dist-tags": {"latest": latest, "nightly": "9.0.0-nightly.1"},
+            "time": {latest: OLD, "9.0.0-nightly.1": "2026-12-20T00:00:00Z", "1.0.0": OLD},
+        }
+        entry: dict = {"name": "paperclipai"}
+        if service:
+            entry["service"] = {
+                "label": "ing.paperclip.paperclipai",
+                "health": "http://127.0.0.1:3100/api/health",
+                "version_field": "version",
+            }
+            if backup:
+                entry["service"]["backup"] = {
+                    "command": [
+                        "~/Library/pnpm/paperclipai",
+                        "db:backup",
+                        "-c",
+                        "~/cfg.json",
+                        "--json",
+                    ],
+                    "file_field": "backupFile",
+                }
+        return env_for(self.root, {"pnpm": [entry]}, replies=replies, fetch=lambda url: document)
+
+    def backup_command(self):
+        return [
+            os.path.expanduser("~/Library/pnpm/paperclipai"),
+            "db:backup",
+            "-c",
+            os.path.expanduser("~/cfg.json"),
+            "--json",
+        ]
+
+    def test_pnpm_upgrade_backs_up_installs_and_restarts(self):
+        env = self.pnpm_env()
+        request = {"kind": "upgrade", "targets": ["pnpm:paperclipai"], "packages": []}
+        (action,) = plan.build(env, request)["actions"]
+        work = str(plan.work_dir(env, request))
+        self.assertEqual(
+            (action["key"], action["from"], action["to"]), ("pnpm:paperclipai", "1.0.0", "2.0.0")
+        )
+        self.assertEqual(action["published"], OLD)
+        self.assertEqual(
+            action["commands"],
+            [
+                self.backup_command(),
+                ["pnpm", "--dir", work, "add", "-g", "paperclipai@2.0.0"],
+                ["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/ing.paperclip.paperclipai"],
+            ],
+        )
+        self.assertEqual(
+            action["verify"],
+            {
+                "installed": "2.0.0",
+                "name": "paperclipai",
+                "health": "http://127.0.0.1:3100/api/health",
+                "version_field": "version",
+            },
+        )
+        self.assertEqual(
+            action["in_use_paths"],
+            ["/g/1374/node_modules/paperclipai", "/Users/x/Library/pnpm/paperclipai"],
+        )
+        self.assertEqual(action["before"]["state"], {"installed": "1.0.0", "service_enabled": True})
+        self.assertTrue(Path(work).is_dir())
+        whole = plan.build(env, {"kind": "upgrade", "targets": [], "packages": []})["actions"]
+        self.assertEqual([a["key"] for a in whole], ["pnpm:paperclipai"])
+
+    def test_pnpm_upgrade_with_a_disabled_launchagent_and_no_service(self):
+        disabled = self.pnpm_env(enabled=False)
+        action = plan.build(
+            disabled, {"kind": "upgrade", "targets": ["pnpm:paperclipai"], "packages": []}
+        )["actions"][0]
+        self.assertEqual(len(action["commands"]), 2)
+        self.assertEqual(action["commands"][0], self.backup_command())
+        self.assertEqual(action["commands"][1][0], "pnpm")
+        self.assertNotIn("health", action["verify"])
+        self.assertFalse(action["before"]["state"]["service_enabled"])
+        self.assertTrue(any("disabled" in note for note in action["notes"]))
+        plain = self.pnpm_env(service=False)
+        bare = plan.build(
+            plain, {"kind": "upgrade", "targets": ["pnpm:paperclipai"], "packages": []}
+        )["actions"][0]
+        self.assertEqual(len(bare["commands"]), 1)
+        self.assertEqual(bare["commands"][0][0], "pnpm")
+        self.assertEqual(bare["verify"], {"installed": "2.0.0", "name": "paperclipai"})
+
+    def test_pnpm_up_to_date_and_refusals(self):
+        up = self.pnpm_env(installed="2.0.0", latest="2.0.0")
+        self.assertEqual(
+            plan.build(up, {"kind": "upgrade", "targets": ["pnpm:paperclipai"], "packages": []})[
+                "actions"
+            ],
+            [],
+        )
+        with self.assertRaisesRegex(plan.PlanError, "not declared"):
+            plan.build(up, {"kind": "upgrade", "targets": ["pnpm:ghost"], "packages": []})
+        missing = self.pnpm_env(installed="")
+        with self.assertRaisesRegex(plan.PlanError, "not installed"):
+            plan.build(
+                missing, {"kind": "upgrade", "targets": ["pnpm:paperclipai"], "packages": []}
+            )
+        broken = env_for(
+            self.root,
+            {"pnpm": [{"name": "paperclipai"}]},
+            replies={
+                ("pnpm", "ls"): (
+                    0,
+                    json.dumps([{"dependencies": {"paperclipai": {"version": "1"}}}]),
+                    "",
+                ),
+                ("pnpm", "bin", "-g"): (0, "/bin\n", ""),
+            },
+            fetch=lambda url: {"dist-tags": {}},
+        )
+        with self.assertRaisesRegex(plan.PlanError, "registry could not be read"):
+            plan.build(broken, {"kind": "upgrade", "targets": ["pnpm:paperclipai"], "packages": []})
+
+    def rollback_env(self, stdout=None, enabled=True):
+        state = self.root / "state"
+        folder = state / "receipts" / "r5"
+        folder.mkdir(parents=True, exist_ok=True)
+        backup = self.backup_command()
+        runs = [{"command": backup, "stdout": stdout, "exit": 0}] if stdout is not None else []
+        (folder / "receipt.json").write_text(
+            json.dumps(
+                {
+                    "id": "r5",
+                    "actions": [
+                        {
+                            "channel": "pnpm",
+                            "name": "paperclipai",
+                            "from": "1.0.0",
+                            "to": "2.0.0",
+                            "state": {"installed": "1.0.0", "service_enabled": True},
+                            "commands": [
+                                backup,
+                                ["pnpm", "--dir", "/w", "add", "-g", "paperclipai@2.0.0"],
+                            ],
+                            "runs": runs,
+                            "status": "ok",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        return self.pnpm_env(installed="2.0.0", latest="2.0.0", enabled=enabled)
+
+    def test_pnpm_rollback_reinstalls_restarts_and_names_the_backup(self):
+        stdout = (
+            'banner\n{\n  "backupFile": "/b/paperclip-pre-upgrade-1.sql.gz"\n}\nBackup completed.\n'
+        )
+        env = self.rollback_env(stdout)
+        request = {"kind": "rollback", "receipt": "r5"}
+        (action,) = plan.build(env, request)["actions"]
+        work = str(plan.work_dir(env, request))
+        self.assertEqual(
+            action["commands"],
+            [
+                ["pnpm", "--dir", work, "add", "-g", "paperclipai@1.0.0"],
+                ["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/ing.paperclip.paperclipai"],
+            ],
+        )
+        self.assertEqual((action["from"], action["to"]), ("2.0.0", "1.0.0"))
+        self.assertEqual(action["verify"]["installed"], "1.0.0")
+        self.assertEqual(action["verify"]["health"], "http://127.0.0.1:3100/api/health")
+        self.assertTrue(any("/b/paperclip-pre-upgrade-1.sql.gz" in n for n in action["notes"]))
+        self.assertTrue(any("by hand" in n for n in action["notes"]))
+        self.assertEqual(
+            action["in_use_paths"],
+            ["/g/1374/node_modules/paperclipai", "/Users/x/Library/pnpm/paperclipai"],
+        )
+
+    def test_pnpm_rollback_without_a_recorded_backup_or_enabled_service(self):
+        env = self.rollback_env("no json here\n")
+        action = plan.build(env, {"kind": "rollback", "receipt": "r5"})["actions"][0]
+        self.assertTrue(any("records no backup file" in n for n in action["notes"]))
+        self.assertEqual(len(action["commands"]), 2)
+        disabled = self.rollback_env(None, enabled=False)
+        bare = plan.build(disabled, {"kind": "rollback", "receipt": "r5"})["actions"][0]
+        self.assertEqual(len(bare["commands"]), 1)
+        self.assertNotIn("health", bare["verify"])
+        self.assertTrue(any("disabled" in n for n in bare["notes"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

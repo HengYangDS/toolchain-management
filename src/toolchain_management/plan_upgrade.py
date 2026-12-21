@@ -1,4 +1,4 @@
-"""Upgrade planners for `toolchain plan`: uv, npm and mise observations and actions."""
+"""Upgrade planners for `toolchain plan`: uv, npm, mise and pnpm observations and actions."""
 
 import tomllib
 from collections.abc import Callable
@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from toolchain_management import advisories
-from toolchain_management.channels import mise, npm, uv
+from toolchain_management.channels import mise, npm, pnpm, uv
 from toolchain_management.plan import COMPILE_TIMEOUT, SUPPORTED, Env, PlanError, parse_target, sha
 from toolchain_management.process import Fetcher
 from toolchain_management.requirements import normalize_name, requirement_text
@@ -30,6 +30,8 @@ def _upgrade(env: Env, request: dict, work: Path, observations: dict, actions: l
         _plan_uv(env, wanted["uv"], packages, work, observations, actions)
     if wanted["npm"] != []:
         _plan_npm(env, wanted["npm"], observations, actions)
+    if wanted["pnpm"] != []:
+        _plan_pnpm(env, wanted["pnpm"], work, observations, actions)
     if wanted["mise"] != []:
         _plan_mise(env, wanted["mise"], observations, actions)
     if wanted["formula"] != [] or wanted["cask"] != []:
@@ -275,6 +277,96 @@ def _plan_npm(env: Env, names: list[str] | None, observations: dict, actions: li
                 "notes": _notes(publish_note, advisory_note, []),
             }
         )
+
+
+def _plan_pnpm(
+    env: Env, names: list[str] | None, work: Path, observations: dict, actions: list[dict]
+) -> None:
+    entries = {e["name"]: e for e in env.catalog.entries("pnpm")}
+    listing = pnpm.listing(env.run)
+    bin_folder = pnpm.bin_dir(env.run)
+    observations["pnpm"] = {
+        "bin_dir": bin_folder,
+        "installed": {name: entry["version"] for name, entry in listing.items()},
+    }
+    services: dict[str, bool] = {}
+    if names is None:
+        names = sorted(entries)
+    seen: set[str] = set()
+    for raw in names:
+        if raw in seen:
+            continue
+        seen.add(raw)
+        entry = entries.get(raw)
+        if entry is None:
+            raise PlanError(f"pnpm:{raw} is not declared in the catalog")
+        current = listing.get(raw)
+        if current is None:
+            raise PlanError(f"pnpm:{raw} is declared but not installed")
+        installed = current["version"]
+        try:
+            target, published = pnpm.stable(env.fetch, raw)
+        except Exception as error:  # noqa: BLE001 -- an unread registry refuses the plan
+            raise PlanError(f"pnpm:{raw}: the registry could not be read: {error}") from error
+        if target == installed:
+            continue
+        publish_note = None
+        if not published:
+            publish_note = f"publish time not read: the registry lists no time for {target}"
+        advisory_ids, advisory_note = _advisories(env, "npm", raw, target, published)
+        service = entry.get("service") or {}
+        backup = service.get("backup") if service else None
+        commands: list[list[str]] = []
+        if backup:
+            commands.append([str(Path(part).expanduser()) for part in backup["command"]])
+        work.mkdir(parents=True, exist_ok=True)
+        commands.append(pnpm.upgrade_command(str(work), raw, target))
+        verify: dict = {"installed": target, "name": raw}
+        state: dict = {"installed": installed}
+        extra: list[str] = []
+        if service:
+            enabled = pnpm.service_enabled(env.run, service["label"])
+            services[raw] = enabled
+            state["service_enabled"] = enabled
+            if enabled:
+                commands.append(pnpm.restart_command(service["label"]))
+                verify["health"] = service["health"]
+                verify["version_field"] = service["version_field"]
+            else:
+                extra.append(
+                    f"the LaunchAgent {service['label']} is disabled; "
+                    "the plan does not restart it or read its health"
+                )
+            if backup:
+                extra.append(
+                    "rollback reinstalls the previous version and restarts the service; "
+                    "the database backup is restored by hand"
+                )
+            else:
+                extra.append("rollback reinstalls the previous version and restarts the service")
+        else:
+            extra.append("rollback reinstalls the previous version")
+        actions.append(
+            {
+                "channel": "pnpm",
+                "kind": "upgrade",
+                "key": f"pnpm:{raw}",
+                "name": raw,
+                "from": installed,
+                "to": target,
+                "published": published,
+                "advisories": advisory_ids,
+                "exempt": False,
+                "closure": [{"name": raw, "from": installed, "to": target}],
+                "commands": commands,
+                "verify": verify,
+                "in_use_paths": pnpm.tool_paths(bin_folder, current["path"], raw),
+                "before": {"files": {}, "state": state},
+                "notes": _notes(publish_note, advisory_note, extra),
+            }
+        )
+    if services:
+        observations["pnpm"]["services"] = services
 
 
 def _plan_mise(env: Env, names: list[str] | None, observations: dict, actions: list[dict]) -> None:

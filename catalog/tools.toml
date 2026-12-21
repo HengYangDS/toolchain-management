@@ -449,13 +449,21 @@ uv = [
   { name = "twitter-cli", spec = "==0.9.0" },
 ]
 
-# pnpm globals installed with `pnpm add -g`.
-pnpm = [
-  { name = "paperclipai" },
-]
-
 # mise global tools, with the version requested in ~/.config/mise/config.toml.
 mise = [
   { name = "github:HengYangDS/architecture-publisher", version = "latest" },
   { name = "npm", version = "12.2.3" },
 ]
+
+# pnpm globals installed with `pnpm add -g`.
+[[pnpm]]
+name = "paperclipai"
+
+[pnpm.service]
+label = "ing.paperclip.paperclipai"
+health = "http://127.0.0.1:3100/api/health"
+version_field = "version"
+
+[pnpm.service.backup]
+command = ["~/Library/pnpm/paperclipai", "db:backup", "-c", "~/.paperclip/instances/default/config.json", "--filename-prefix", "paperclip-pre-upgrade", "--json"]
+file_field = "backupFile"

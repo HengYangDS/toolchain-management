@@ -244,5 +244,82 @@ class Uv(unittest.TestCase):
         self.assertEqual(r["mismatch"][0]["declared"], "requirement inspect-ai==0.3.298")
 
 
+class Pnpm(unittest.TestCase):
+    def test_listing_installed_bin_dir_and_paths(self):
+        data = [
+            {
+                "path": "/Users/x/Library/pnpm/global/v11",
+                "dependencies": {
+                    "paperclipai": {
+                        "version": "2026.1214.0",
+                        "path": "/g/1374/node_modules/paperclipai",
+                    }
+                },
+            }
+        ]
+        run = runner(
+            {
+                ("pnpm", "ls"): (0, json.dumps(data), ""),
+                ("pnpm", "bin", "-g"): (0, "/Users/x/Library/pnpm\n", ""),
+            }
+        )
+        self.assertEqual(pnpm.installed(run), {"paperclipai": "2026.1214.0"})
+        self.assertEqual(pnpm.bin_dir(run), "/Users/x/Library/pnpm")
+        self.assertEqual(
+            pnpm.tool_paths(
+                "/Users/x/Library/pnpm", "/g/1374/node_modules/paperclipai", "paperclipai"
+            ),
+            ["/g/1374/node_modules/paperclipai", "/Users/x/Library/pnpm/paperclipai"],
+        )
+        self.assertEqual(pnpm.tool_paths("/bin", "", "gone"), ["/bin/gone"])
+
+    def test_stable_reads_the_latest_tag_only(self):
+        document = {
+            "dist-tags": {"latest": "2.0.0", "nightly": "3.0.0-nightly.1"},
+            "time": {"2.0.0": "2026-12-01T00:00:00Z", "3.0.0-nightly.1": "2026-12-20T00:00:00Z"},
+        }
+        seen = []
+        version, published = pnpm.stable(lambda url: seen.append(url) or document, "paperclipai")
+        self.assertEqual((version, published), ("2.0.0", "2026-12-01T00:00:00Z"))
+        self.assertEqual(seen, ["https://registry.npmjs.org/paperclipai"])
+        self.assertEqual(
+            pnpm.stable(lambda url: {"dist-tags": {"latest": "1.0"}}, "x"), ("1.0", None)
+        )
+        with self.assertRaisesRegex(RuntimeError, "no latest dist-tag"):
+            pnpm.stable(lambda url: {"dist-tags": {}}, "x")
+
+    def test_commands_and_launchctl_state(self):
+        self.assertEqual(
+            pnpm.upgrade_command("/work", "paperclipai", "2.0.0"),
+            ["pnpm", "--dir", "/work", "add", "-g", "paperclipai@2.0.0"],
+        )
+        self.assertEqual(
+            pnpm.restart_command("ing.paperclip.paperclipai"),
+            ["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/ing.paperclip.paperclipai"],
+        )
+        lines = '\t\t"ing.paperclip.paperclipai" => enabled\n\t\t"other.job" => disabled\n'
+        run = runner({("launchctl", "print-disabled"): (0, lines, "")})
+        self.assertTrue(pnpm.service_enabled(run, "ing.paperclip.paperclipai"))
+        self.assertFalse(pnpm.service_enabled(run, "other.job"))
+        self.assertTrue(pnpm.service_enabled(run, "unlisted"))
+        self.assertFalse(
+            pnpm.service_enabled(runner({("launchctl",): (0, '"x" => true', "")}), "x")
+        )
+        with self.assertRaisesRegex(RuntimeError, "denied"):
+            pnpm.service_enabled(runner({("launchctl",): (1, "", "denied")}), "x")
+
+    def test_reported_reads_the_last_json_object(self):
+        stdout = (
+            "  Paperclip  \n"
+            "Backup dir: /b\n"
+            '{\n  "backupFile": "/b/paperclip-pre-upgrade-1.sql.gz",\n  "sizeBytes": 5\n}\n'
+            "Backup completed.\n"
+        )
+        self.assertEqual(pnpm.reported(stdout, "backupFile"), "/b/paperclip-pre-upgrade-1.sql.gz")
+        self.assertIsNone(pnpm.reported("no json here\n", "backupFile"))
+        self.assertIsNone(pnpm.reported('{\n"other": "x"\n}\n', "backupFile"))
+        self.assertIsNone(pnpm.reported('{\n"backupFile": 1\n}\n', "backupFile"))
+
+
 if __name__ == "__main__":
     unittest.main()

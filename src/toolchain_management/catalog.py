@@ -65,7 +65,7 @@ FIELDS: dict[str, dict[str, type]] = {
         "moves_with": list,
         "owner_exempt": bool,
     },
-    "pnpm": {"name": str},
+    "pnpm": {"name": str, "service": dict},
     "mise": {"name": str, "version": str, "owner_exempt": bool},
 }
 
@@ -246,6 +246,8 @@ def _check_entry(key: str, entry: object, root: Path) -> str:
                 _check_claims(where, field, entry[field])
     if key == "uv":
         _check_uv(where, entry, root)
+    if key == "pnpm" and "service" in entry:
+        _check_pnpm_service(where, entry["service"])
     if "moves_with" in entry and not all(isinstance(v, str) and v for v in entry["moves_with"]):
         raise CatalogError(f"{where}: moves_with must be a list of non-empty strings")
     return name
@@ -274,6 +276,44 @@ def _check_cask_args(where: str, args: dict) -> None:
         raise CatalogError(f"{where}: args must map strings to strings")
     if not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k) for k in args):
         raise CatalogError(f"{where}: args keys must be Ruby identifiers")
+
+
+def _check_pnpm_service(where: str, value: object) -> None:
+    """A pnpm global's service: its LaunchAgent, health read and optional backup command."""
+    if not isinstance(value, dict):
+        raise CatalogError(f"{where}: service must be a table")
+    unknown = set(value) - {"label", "health", "version_field", "backup"}
+    if unknown:
+        raise CatalogError(f"{where}: service has unknown key(s): {', '.join(sorted(unknown))}")
+    for field in ("label", "health", "version_field"):
+        text = value.get(field)
+        if not isinstance(text, str) or not text or "\n" in text:
+            raise CatalogError(f"{where}: service.{field} must be a non-empty one-line string")
+    if not value["health"].startswith(("http://", "https://")):
+        raise CatalogError(f"{where}: service.health must be an http or https URL")
+    if "backup" in value:
+        _check_pnpm_backup(where, value["backup"])
+
+
+def _check_pnpm_backup(where: str, value: object) -> None:
+    if not isinstance(value, dict):
+        raise CatalogError(f"{where}: service.backup must be a table")
+    unknown = set(value) - {"command", "file_field"}
+    if unknown:
+        raise CatalogError(
+            f"{where}: service.backup has unknown key(s): {', '.join(sorted(unknown))}"
+        )
+    command = value.get("command")
+    if (
+        not isinstance(command, list)
+        or not command
+        or not all(isinstance(part, str) and part and "\n" not in part for part in command)
+    ):
+        raise CatalogError(f"{where}: service.backup.command must be a list of one-line strings")
+    if "file_field" in value:
+        field = value["file_field"]
+        if not isinstance(field, str) or not field or "\n" in field:
+            raise CatalogError(f"{where}: service.backup.file_field must be a one-line string")
 
 
 def _check_uv(where: str, entry: dict, root: Path) -> None:

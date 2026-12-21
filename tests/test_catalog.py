@@ -77,6 +77,103 @@ class Tools(unittest.TestCase):
             ({"casks": [{"name": "x", "paths": [""]}]}, "non-empty list of absolute paths"),
             ({"formulae": [{"name": "x", "apps": ["/Applications/A.app"]}]}, "unknown field"),
             ({"npm": [{"name": "x", "paths": ["/opt/x"]}]}, "unknown field"),
+            ({"pnpm": [{"name": "x", "hold": "why"}]}, "unknown field"),
+            ({"pnpm": [{"name": "x", "service": "yes"}]}, "service must be dict"),
+            (
+                {"pnpm": [{"name": "x", "service": {"label": "l", "version_field": "v"}}]},
+                "service.health",
+            ),
+            (
+                {
+                    "pnpm": [
+                        {
+                            "name": "x",
+                            "service": {"label": "l", "health": "ftp://h", "version_field": "v"},
+                        }
+                    ]
+                },
+                "http or https",
+            ),
+            (
+                {
+                    "pnpm": [
+                        {
+                            "name": "x",
+                            "service": {
+                                "label": "l",
+                                "health": "http://h",
+                                "version_field": "v",
+                                "x": 1,
+                            },
+                        }
+                    ]
+                },
+                "service has unknown key",
+            ),
+            (
+                {
+                    "pnpm": [
+                        {
+                            "name": "x",
+                            "service": {
+                                "label": "l",
+                                "health": "http://h",
+                                "version_field": "v",
+                                "backup": [],
+                            },
+                        }
+                    ]
+                },
+                "service.backup must be a table",
+            ),
+            (
+                {
+                    "pnpm": [
+                        {
+                            "name": "x",
+                            "service": {
+                                "label": "l",
+                                "health": "http://h",
+                                "version_field": "v",
+                                "backup": {"command": []},
+                            },
+                        }
+                    ]
+                },
+                r"service\.backup\.command",
+            ),
+            (
+                {
+                    "pnpm": [
+                        {
+                            "name": "x",
+                            "service": {
+                                "label": "l",
+                                "health": "http://h",
+                                "version_field": "v",
+                                "backup": {"command": ["a"], "file_field": ""},
+                            },
+                        }
+                    ]
+                },
+                "file_field",
+            ),
+            (
+                {
+                    "pnpm": [
+                        {
+                            "name": "x",
+                            "service": {
+                                "label": "l",
+                                "health": "http://h",
+                                "version_field": "v",
+                                "backup": {"command": ["a"], "x": "y"},
+                            },
+                        }
+                    ]
+                },
+                "backup has unknown key",
+            ),
         ]
         for tools, pattern in cases:
             with self.subTest(tools=tools):
@@ -98,6 +195,19 @@ class Tools(unittest.TestCase):
         entry = loaded.entries("cask")[0]
         self.assertEqual(entry["apps"], ["/Applications/Helper.app"])
         self.assertEqual(entry["paths"], ["/Applications/q"])
+
+    def test_pnpm_service_is_kept(self):
+        service = {
+            "label": "ing.paperclip.paperclipai",
+            "health": "http://127.0.0.1:3100/api/health",
+            "version_field": "version",
+            "backup": {
+                "command": ["~/Library/pnpm/paperclipai", "db:backup", "--json"],
+                "file_field": "backupFile",
+            },
+        }
+        loaded = load(self.root, {"pnpm": [{"name": "paperclipai", "service": service}]})
+        self.assertEqual(loaded.entries("pnpm")[0]["service"], service)
 
     def test_valid_entries_keep_their_order_and_every_channel_is_present(self):
         loaded = load(

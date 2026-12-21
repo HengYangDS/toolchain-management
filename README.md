@@ -2,8 +2,8 @@
 
 This host's user-level software, declared once and compared with what is installed. The repository
 holds the declaration, the `toolchain` command that reads it against the host, and the decisions
-behind both. The read verbs change nothing; `plan` and `apply` change uv, npm, mise and Homebrew
-formula and cask software only after a shown plan and an explicit yes.
+behind both. The read verbs change nothing; `plan` and `apply` change uv, npm, mise, pnpm global and
+Homebrew formula and cask software only after a shown plan and an explicit yes.
 
 ## Layout
 
@@ -36,10 +36,13 @@ toolchain apply <plan> --expect-digest <digest> --actor <actor> [--ack <gate>]..
 - `census` lists newer versions with their age against the declared release age and the reasons
   they are held.
 - `export` prints a Brewfile for `brew bundle`, with local wheels as absolute file URLs.
-- `plan` observes uv, npm, mise and Homebrew formulae and casks and writes the actions, closure
-  changes and digest of an upgrade or a rollback to `~/.local/state/toolchain-management/plans/`;
-  it changes nothing. A Homebrew action is one formula or one cask; a formula's rollback replays
-  its kept keg and a cask's is not offered.
+- `plan` observes uv, npm, mise, pnpm globals and Homebrew formulae and casks and writes the
+  actions, closure changes and digest of an upgrade or a rollback to
+  `~/.local/state/toolchain-management/plans/`; it changes nothing. A Homebrew action is one
+  formula or one cask; a formula's rollback replays its kept keg and a cask's is not offered. A
+  pnpm action backs up its service's data, installs the registry's latest version, restarts its
+  LaunchAgent when it is enabled and reads its health for the new version; its rollback
+  reinstalls the previous version and names the backup file, which is restored by hand.
 - `apply` runs a plan only when its digest still matches a fresh observation, the gates pass and
   `--expect-digest` names the plan the owner said yes to. It saves a receipt with the before
   state under `~/.local/state/toolchain-management/receipts/`, verifies each action, runs the
@@ -47,7 +50,7 @@ toolchain apply <plan> --expect-digest <digest> --actor <actor> [--ack <gate>]..
   A formula rollback runs `brew uninstall --ignore-dependencies --formula <name>` then
   `brew link <name>` while the replaced keg stays in the Cellar; a cask rollback is not offered.
   A cask action is refused while one of its apps is running; a formula action is refused while a
-  process runs from its keg.
+  process runs from its keg; a pnpm action is refused while its package folder or shim is in use.
 
 `--json` gives JSON. Exit 0: nothing to report, or every action and check passed. Exit 1: the
 host differs, a channel or claim source could not be read, discovery found something unclaimed,

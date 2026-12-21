@@ -4,7 +4,7 @@ import json
 import tomllib
 from pathlib import Path
 
-from toolchain_management.channels import homebrew, mise, npm, uv
+from toolchain_management.channels import homebrew, mise, npm, pnpm, uv
 from toolchain_management.plan import Env, PlanError, sha
 
 
@@ -36,6 +36,8 @@ def _rollback_action(
         return _npm_rollback(env, folder, item, key, observations)
     if channel == "mise":
         return _mise_rollback(env, folder, item, key)
+    if channel == "pnpm":
+        return _pnpm_rollback(env, item, work, key, observations)
     if channel in ("formula", "cask"):
         return _homebrew_rollback(item, key)
     raise PlanError(f"no rollback for channel {channel!r}")
@@ -202,3 +204,71 @@ def _mise_rollback(env: Env, folder: Path, item: dict, key: str) -> dict:
         },
         "notes": notes,
     }
+
+
+def _pnpm_rollback(env: Env, item: dict, work: Path, key: str, observations: dict) -> dict:
+    name = item["name"]
+    listing = pnpm.listing(env.run)
+    current = listing.get(name) or {}
+    bin_folder = pnpm.bin_dir(env.run)
+    observations["pnpm"] = {
+        "bin_dir": bin_folder,
+        "installed": {n: entry["version"] for n, entry in listing.items()},
+    }
+    entry = next((e for e in env.catalog.entries("pnpm") if e["name"] == name), None)
+    service = (entry or {}).get("service") or {}
+    previous = str(item.get("from"))
+    work.mkdir(parents=True, exist_ok=True)
+    commands = [pnpm.upgrade_command(str(work), name, previous)]
+    verify: dict = {"installed": previous, "name": name}
+    notes: list[str] = []
+    if service:
+        enabled = pnpm.service_enabled(env.run, service["label"])
+        observations["pnpm"]["services"] = {name: enabled}
+        if enabled:
+            commands.append(pnpm.restart_command(service["label"]))
+            verify["health"] = service["health"]
+            verify["version_field"] = service["version_field"]
+        else:
+            notes.append(
+                f"the LaunchAgent {service['label']} is disabled; the rollback does not restart it"
+            )
+        backup = service.get("backup")
+        if backup:
+            file = _receipt_backup_file(item, backup)
+            if file:
+                notes.append(
+                    f"restore the database backup {file} by hand only if the upgrade ran "
+                    "migrations; restoring it discards data written since the backup"
+                )
+            else:
+                notes.append(
+                    "the receipt records no backup file; if the upgrade ran migrations, restore "
+                    "the database backup by hand, because restoring it discards data written "
+                    "since the backup"
+                )
+    return {
+        "channel": "pnpm",
+        "kind": "rollback",
+        "key": key,
+        "name": name,
+        "from": item.get("to"),
+        "to": previous,
+        "commands": commands,
+        "verify": verify,
+        "in_use_paths": pnpm.tool_paths(bin_folder, str(current.get("path") or ""), name),
+        "before": {"files": {}, "state": {"installed": item.get("to")}},
+        "notes": notes,
+    }
+
+
+def _receipt_backup_file(item: dict, backup: dict) -> str | None:
+    """The backup file the receipt's backup run reported, when its output names one."""
+    field = backup.get("file_field")
+    if not field:
+        return None
+    wanted = [str(Path(part).expanduser()) for part in backup["command"]]
+    for run in item.get("runs") or []:
+        if list(run.get("command") or []) == wanted:
+            return pnpm.reported(str(run.get("stdout") or ""), field)
+    return None

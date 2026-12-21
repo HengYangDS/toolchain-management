@@ -46,14 +46,14 @@ Each fact has one owner, and the product reads it there:
 
 ## Commands
 
-| Verb                                     | Effect        | What it does                                                                                     |
-| ---------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------ |
-| `toolchain status`                       | read          | Catalog counts, which channels differ, the owners of the rest, and what nothing claims           |
-| `toolchain reconcile [--channel C]`      | read          | Declared against installed, per channel                                                          |
-| `toolchain census [--channel C]`         | read, network | Newer versions of Homebrew, uv and npm software, with age and holds                              |
-| `toolchain export brewfile\|brewfile-uv` | read          | A Brewfile on stdout, for `brew bundle` and a rebuild of the host                                |
-| `toolchain plan upgrade\|rollback`       | read, network | Actions, closure, checks and digest for uv, npm, mise and Homebrew formulae and casks; no change |
-| `toolchain apply <plan> --expect-digest` | changes host  | Gates, receipt, verified actions, checks; never rolls back itself                                |
+| Verb                                     | Effect        | What it does                                                                                                   |
+| ---------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |
+| `toolchain status`                       | read          | Catalog counts, which channels differ, the owners of the rest, and what nothing claims                         |
+| `toolchain reconcile [--channel C]`      | read          | Declared against installed, per channel                                                                        |
+| `toolchain census [--channel C]`         | read, network | Newer versions of Homebrew, uv and npm software, with age and holds                                            |
+| `toolchain export brewfile\|brewfile-uv` | read          | A Brewfile on stdout, for `brew bundle` and a rebuild of the host                                              |
+| `toolchain plan upgrade\|rollback`       | read, network | Actions, closure, checks and digest for uv, npm, mise, pnpm globals and Homebrew formulae and casks; no change |
+| `toolchain apply <plan> --expect-digest` | changes host  | Gates, receipt, verified actions, checks; never rolls back itself                                              |
 
 `status`, `reconcile` and `census` take `--json`. Exit 0 means nothing to report; 1 means a
 channel could not be read, or, for `reconcile` and `status`, that the host differs, and for
@@ -86,7 +86,9 @@ is declared, not cryptographic.
    The Change `homebrew-plan-apply` builds the Homebrew actions and read-only ownership discovery
    in `status`; the Change `homebrew-rollback` offers a formula rollback from the kept keg after
    the 2026-12-20 rehearsal passed (DR-0006), and a cask rollback stays not offered because
-   Homebrew keeps no previous copy of its app bundle.
+   Homebrew keeps no previous copy of its app bundle. The Change `pnpm-service-backup` plans pnpm
+   globals with their service's backup, restart and health check, and names the backup file on
+   rollback (DR-0007); the App Store, Go and taps and the guide rewrite stay for later Changes.
 
 ## Where an extension joins
 

@@ -31,6 +31,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
   artifacts do not name; `[[unmanaged]]` entries accept the same for what the owner declares.
 - `toolchain status` discovers the `/Applications` apps and PATH executables that no claim covers
   or that a claim source could not be read for, and exits 1 while any remain.
+- `toolchain plan upgrade` and `apply` cover pnpm globals: each outdated declared global is one
+  action that runs the service's declared backup, installs the registry's latest version with
+  pnpm and, when its LaunchAgent is enabled, restarts it and reads its health for the new
+  version. `plan rollback` reinstalls the previous version, restarts the service and names the
+  backup file the upgrade printed, to be restored by hand.
+- pnpm entries in `tools.toml` accept a `service` table (`label`, `health`, `version_field`) with
+  a `backup` table (`command`, `file_field`).
 
 ### Changed
 

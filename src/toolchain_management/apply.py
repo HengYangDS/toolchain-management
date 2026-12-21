@@ -15,11 +15,14 @@ from pathlib import Path
 from toolchain_management import gates
 from toolchain_management import plan as planning
 from toolchain_management.catalog import Check
-from toolchain_management.channels import homebrew, mise, npm, uv
-from toolchain_management.process import fetch_status
+from toolchain_management.channels import homebrew, mise, npm, pnpm, uv
+from toolchain_management.process import Fetcher, fetch_status
 from toolchain_management.requirements import normalize_name, requirement_text
 
 ACTION_TIMEOUT = 900
+# A restarted service answers its health read a few seconds after launchctl returns.
+HEALTH_WAIT = 30
+HEALTH_INTERVAL = 1.0
 type Env = planning.Env
 
 
@@ -123,6 +126,19 @@ def _verify(env: Env, action: dict) -> tuple[bool, str]:
         if "config_sha256" in want and _sha(text) != want["config_sha256"]:
             return False, f"{config} differs from the config before the plan"
         return True, f"{want['name']} {want['installed']} (request {want['requested']})"
+    if channel == "pnpm":
+        version = pnpm.installed(env.run).get(want["name"])
+        if version != want["installed"]:
+            return False, f"installed {version}, wanted {want['installed']}"
+        detail = f"{want['name']} {version}"
+        if want.get("health"):
+            ok, health = _health(
+                env.fetch, want["health"], want["version_field"], want["installed"]
+            )
+            if not ok:
+                return False, health
+            detail += f", {health}"
+        return True, detail
     if channel in ("formula", "cask"):
         version = homebrew.installed_version(channel, want["name"], env.run)
         if version != want["installed"]:
@@ -135,6 +151,24 @@ def _verify(env: Env, action: dict) -> tuple[bool, str]:
             detail += f", {len(want['bundles'])} bundle(s) present"
         return True, detail
     return False, f"no verify for channel {channel!r}"
+
+
+def _health(fetch: Fetcher, url: str, field: str, wanted: str) -> tuple[bool, str]:
+    """Read a restarted service's health until it answers; another version fails at once."""
+    deadline = time.monotonic() + HEALTH_WAIT
+    while True:
+        try:
+            data = fetch(url)
+        except Exception as error:  # noqa: BLE001 -- a service still starting refuses the read
+            last = f"health read failed: {error}"
+        else:
+            value = data.get(field) if isinstance(data, dict) else None
+            if value == wanted:
+                return True, f"service reports {wanted}"
+            return False, f"service reports {value}, wanted {wanted}"
+        if time.monotonic() >= deadline:
+            return False, last
+        time.sleep(HEALTH_INTERVAL)
 
 
 def _matches(pattern: str, keys: list[str]) -> bool:

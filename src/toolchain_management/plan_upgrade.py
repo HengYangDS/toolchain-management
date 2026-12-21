@@ -1,4 +1,4 @@
-"""Upgrade planners for `toolchain plan`: uv, npm, mise, pnpm and Go observations and actions."""
+"""Upgrade planners for `toolchain plan`: uv, npm, mise, pnpm, Go and mas actions."""
 
 import tomllib
 from collections.abc import Callable
@@ -36,6 +36,10 @@ def _upgrade(env: Env, request: dict, work: Path, observations: dict, actions: l
         _plan_mise(env, wanted["mise"], observations, actions)
     if wanted["go"] != []:
         _plan_go(env, wanted["go"], observations, actions)
+    if wanted["mas"] != []:
+        from toolchain_management.plan_mas import _plan_mas
+
+        _plan_mas(env, wanted["mas"], observations, actions)
     if wanted["formula"] != [] or wanted["cask"] != []:
         from toolchain_management.plan_homebrew import _plan_homebrew
 

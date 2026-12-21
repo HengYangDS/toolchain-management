@@ -152,7 +152,7 @@ class UvPlan(unittest.TestCase):
         )
         for request, pattern in [
             ({"kind": "upgrade", "targets": ["alpha"], "packages": []}, "<channel>:<name>"),
-            ({"kind": "upgrade", "targets": ["mas:x"], "packages": []}, "<channel>:<name>"),
+            ({"kind": "upgrade", "targets": ["tap:x"], "packages": []}, "<channel>:<name>"),
             ({"kind": "upgrade", "targets": ["uv:unknown"], "packages": []}, "not declared"),
             ({"kind": "upgrade", "targets": ["uv:absent"], "packages": []}, "not installed"),
             (

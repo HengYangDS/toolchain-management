@@ -15,7 +15,7 @@ from pathlib import Path
 from toolchain_management import gates
 from toolchain_management import plan as planning
 from toolchain_management.catalog import Check
-from toolchain_management.channels import go, homebrew, mise, npm, pnpm, uv
+from toolchain_management.channels import go, homebrew, mas, mise, npm, pnpm, uv
 from toolchain_management.process import Fetcher, fetch_status
 from toolchain_management.requirements import normalize_name, requirement_text
 
@@ -143,6 +143,10 @@ def _verify(env: Env, action: dict) -> tuple[bool, str]:
         path = want["binary"]
         recorded = go.version(env.run, path) if Path(path).is_file() else None
         version = recorded[1] if recorded else None
+        ok = version == want["installed"]
+        return ok, f"{want['name']} {version}" + ("" if ok else f", wanted {want['installed']}")
+    if channel == "mas":
+        version = (mas.installed(env.run).get(str(want["id"])) or {}).get("version")
         ok = version == want["installed"]
         return ok, f"{want['name']} {version}" + ("" if ok else f", wanted {want['installed']}")
     if channel in ("formula", "cask"):
@@ -382,8 +386,9 @@ def report(result: dict) -> str:
 
 def _undo(result: dict) -> str:
     ran = [item for item in result["actions"] if item["status"] != "not_run"]
-    rollbackable = [item for item in ran if item.get("channel") != "cask"]
+    rollbackable = [item for item in ran if item.get("channel") not in ("cask", "mas")]
     casks = [item for item in ran if item.get("channel") == "cask"]
+    apps = [item for item in ran if item.get("channel") == "mas"]
     parts = []
     if rollbackable:
         kegs = [
@@ -399,4 +404,6 @@ def _undo(result: dict) -> str:
         parts.append(
             "Homebrew cask rollback is not offered on this host; reinstall the cask to undo."
         )
+    if apps:
+        parts.append("App Store apps keep no previous version; no rollback is offered for them.")
     return " ".join(parts) or "Nothing ran."

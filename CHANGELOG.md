@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
   publish time and OSV Go advisories; apply verifies the binary's recorded version and `plan
 rollback` reinstalls the previous version. A `tap:` target stays refused; taps are
   reconcile-only.
+- `toolchain plan upgrade` and `apply` cover Mac App Store apps: each outdated declared app
+  is one action running `mas upgrade <id>` from the installed version to the new version mas
+  reports, refused while the app is running and while Spotlight indexing is off; apply
+  verifies the installed version from mas's list. No rollback is offered.
 
 ### Changed
 

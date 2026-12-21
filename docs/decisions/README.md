@@ -24,6 +24,7 @@ sources; it fixes this page's form and the metadata, body and marks of each reco
 | [DR-0006: Homebrew formula rollback and multi-command actions](dr-0006-homebrew-formula-rollback.md)       | Accepted | 2026-12-21 |
 | [DR-0007: pnpm globals and the service they run](dr-0007-pnpm-service-backup.md)                           | Accepted | 2026-12-21 |
 | [DR-0008: Go tools and rollback, taps reconcile-only](dr-0008-go-tools-and-taps.md)                        | Accepted | 2026-12-21 |
+| [DR-0009: App Store apps in plan and apply, no rollback](dr-0009-mas-upgrade.md)                           | Accepted | 2026-12-21 |
 
 Accepted: in force. Superseded: a later record replaced it whole. Deprecated: no longer in force,
 with no successor. Rejected: a ruling not to adopt, in force. A record that updates another

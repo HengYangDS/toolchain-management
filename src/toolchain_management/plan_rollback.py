@@ -40,6 +40,8 @@ def _rollback_action(
         return _pnpm_rollback(env, item, work, key, observations)
     if channel == "go":
         return _go_rollback(env, item, key, observations)
+    if channel == "mas":
+        raise PlanError(f"no rollback offered for {key}: the App Store keeps no previous version")
     if channel in ("formula", "cask"):
         return _homebrew_rollback(item, key)
     raise PlanError(f"no rollback for channel {channel!r}")

@@ -20,9 +20,9 @@ own rules.
 ## Rules
 
 - The host's Homebrew changes only through the session that owns the host supply chain; other
-  sessions read. `plan` changes nothing; `apply` changes uv, npm, mise, pnpm global, Go tool and Homebrew
-  formula and cask software only for a plan whose digest the owner said yes to, after every gate
-  passes (DR-0003, DR-0004, DR-0005, DR-0007, DR-0008).
+  sessions read. `plan` changes nothing; `apply` changes uv, npm, mise, pnpm global, Go tool, App Store app
+  and Homebrew formula and cask software only for a plan whose digest the owner said yes to,
+  after every gate passes (DR-0003, DR-0004, DR-0005, DR-0007, DR-0008, DR-0009).
 - When the host and the catalog differ, the catalog changes through a Change of this repository
   and `toolchain reconcile` shows the difference until it lands.
 - Tests use fake runners and invented fixtures; none calls the host's package managers or the

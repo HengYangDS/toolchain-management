@@ -152,7 +152,10 @@ Run one batch at a time and finish its checks before the next.
    installs the module proxy's latest version with `go install` and apply verifies the version the
    binary records; rollback reinstalls the previous version.
 7. **mise global tools**: `mise use -g <tool>@<version>`.
-8. **App Store**: `mas upgrade <id>` while the app is closed. A TLS error is temporary; retry once.
+8. **App Store**: `toolchain plan upgrade mas:<name>`, then `toolchain apply` the same way. The plan
+   refuses while the app is running or Spotlight indexing is off and offers no rollback; a TLS
+   error is temporary, so plan and apply again once. By hand: `mas upgrade <id>` while the app is
+   closed.
 9. **Command Line Tools**: `sudo softwareupdate -i "<label>" --agree-to-license` in a terminal tab, after a GO from every session whose lanes use `/usr/bin/git`. It needs the owner's Touch ID.
 
 ## Pins and holds

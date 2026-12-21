@@ -4,7 +4,7 @@ from toolchain_management.process import Poster
 
 OSV = "https://api.osv.dev/v1/query"
 # The OSV ecosystem each channel's packages belong to. mise tools name their own source.
-ECOSYSTEMS = {"uv": "PyPI", "npm": "npm"}
+ECOSYSTEMS = {"uv": "PyPI", "npm": "npm", "go": "Go"}
 
 
 def query(channel: str, name: str, version: str, post: Poster) -> list[str]:

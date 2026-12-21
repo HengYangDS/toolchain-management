@@ -1,4 +1,4 @@
-"""Upgrade planners for `toolchain plan`: uv, npm, mise and pnpm observations and actions."""
+"""Upgrade planners for `toolchain plan`: uv, npm, mise, pnpm and Go observations and actions."""
 
 import tomllib
 from collections.abc import Callable
@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from toolchain_management import advisories
-from toolchain_management.channels import mise, npm, pnpm, uv
+from toolchain_management.channels import go, mise, npm, pnpm, uv
 from toolchain_management.plan import COMPILE_TIMEOUT, SUPPORTED, Env, PlanError, parse_target, sha
 from toolchain_management.process import Fetcher
 from toolchain_management.requirements import normalize_name, requirement_text
@@ -34,6 +34,8 @@ def _upgrade(env: Env, request: dict, work: Path, observations: dict, actions: l
         _plan_pnpm(env, wanted["pnpm"], work, observations, actions)
     if wanted["mise"] != []:
         _plan_mise(env, wanted["mise"], observations, actions)
+    if wanted["go"] != []:
+        _plan_go(env, wanted["go"], observations, actions)
     if wanted["formula"] != [] or wanted["cask"] != []:
         from toolchain_management.plan_homebrew import _plan_homebrew
 
@@ -430,5 +432,57 @@ def _plan_mise(env: Env, names: list[str] | None, observations: dict, actions: l
                     else None
                 ),
                 "notes": _notes(publish_note, advisory_note, []),
+            }
+        )
+
+
+def _plan_go(env: Env, names: list[str] | None, observations: dict, actions: list[dict]) -> None:
+    entries = {e["name"]: e for e in env.catalog.entries("go")}
+    folder = go.bin_dir(env.run)
+    installed_obs: dict[str, str] = {}
+    observations["go"] = {"bin_dir": folder, "installed": installed_obs}
+    if names is None:
+        names = sorted(entries)
+    proxy: str | None = None
+    seen: set[str] = set()
+    for raw in names:
+        if raw in seen:
+            continue
+        seen.add(raw)
+        if raw not in entries:
+            raise PlanError(f"go:{raw} is not declared in the catalog")
+        path = go.binary(folder, raw)
+        if not path or not Path(path).is_file():
+            raise PlanError(f"go:{raw} is declared but not installed")
+        recorded = go.version(env.run, path)
+        if recorded is None or recorded[1].startswith("("):
+            raise PlanError(f"go:{raw}: the installed binary records no released module version")
+        module, installed = recorded
+        installed_obs[raw] = installed
+        try:
+            proxy = proxy or go.proxy(env.run)
+            target, published = go.latest(env.fetch, proxy, module)
+        except Exception as error:  # noqa: BLE001 -- a proxy or env that cannot be read names the target
+            raise PlanError(f"go:{raw}: the module proxy could not be read: {error}") from error
+        if target == installed:
+            continue
+        advisory_ids, advisory_note = _advisories(env, "go", module, target, published)
+        actions.append(
+            {
+                "channel": "go",
+                "kind": "upgrade",
+                "key": f"go:{raw}",
+                "name": raw,
+                "from": installed,
+                "to": target,
+                "published": published,
+                "advisories": advisory_ids,
+                "exempt": False,
+                "closure": [{"name": raw, "from": installed, "to": target}],
+                "commands": [go.install_command(raw, target)],
+                "verify": {"installed": target, "name": raw, "module": module, "binary": path},
+                "in_use_paths": [path],
+                "before": {"files": {}, "state": {"installed": installed, "module": module}},
+                "notes": _notes(None, advisory_note, []),
             }
         )

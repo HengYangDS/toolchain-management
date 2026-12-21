@@ -16,7 +16,7 @@ from toolchain_management.catalog import Catalog, Policy
 from toolchain_management.process import Fetcher, Poster, Runner
 from toolchain_management.requirements import resolve
 
-SUPPORTED = ("uv", "npm", "mise", "pnpm", "formula", "cask")
+SUPPORTED = ("uv", "npm", "mise", "pnpm", "go", "formula", "cask")
 COMPILE_TIMEOUT = 600
 
 

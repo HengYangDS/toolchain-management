@@ -4,7 +4,7 @@ import json
 import tomllib
 from pathlib import Path
 
-from toolchain_management.channels import homebrew, mise, npm, pnpm, uv
+from toolchain_management.channels import go, homebrew, mise, npm, pnpm, uv
 from toolchain_management.plan import Env, PlanError, sha
 
 
@@ -38,6 +38,8 @@ def _rollback_action(
         return _mise_rollback(env, folder, item, key)
     if channel == "pnpm":
         return _pnpm_rollback(env, item, work, key, observations)
+    if channel == "go":
+        return _go_rollback(env, item, key, observations)
     if channel in ("formula", "cask"):
         return _homebrew_rollback(item, key)
     raise PlanError(f"no rollback for channel {channel!r}")
@@ -272,3 +274,27 @@ def _receipt_backup_file(item: dict, backup: dict) -> str | None:
         if list(run.get("command") or []) == wanted:
             return pnpm.reported(str(run.get("stdout") or ""), field)
     return None
+
+
+def _go_rollback(env: Env, item: dict, key: str, observations: dict) -> dict:
+    name = item["name"]
+    folder = go.bin_dir(env.run)
+    path = go.binary(folder, name)
+    recorded = go.version(env.run, path) if path and Path(path).is_file() else None
+    observations["go"] = {
+        "bin_dir": folder,
+        "installed": {name: recorded[1] if recorded else None},
+    }
+    return {
+        "channel": "go",
+        "kind": "rollback",
+        "key": key,
+        "name": name,
+        "from": item.get("to"),
+        "to": item.get("from"),
+        "commands": [go.install_command(name, str(item.get("from")))],
+        "verify": {"installed": item.get("from"), "name": name, "binary": path},
+        "in_use_paths": [path] if path else [],
+        "before": {"files": {}, "state": {"installed": item.get("to")}},
+        "notes": [],
+    }

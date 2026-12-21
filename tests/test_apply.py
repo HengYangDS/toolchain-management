@@ -406,7 +406,7 @@ class Verify(unittest.TestCase):
             "verify": {**action["verify"], "config_sha256": hashlib.sha256(b"other").hexdigest()},
         }
         self.assertIn("differs from the config", applying.verify(env, saved)[1])
-        unknown = {"channel": "go", "verify": {}}
+        unknown = {"channel": "mas", "verify": {}}
         self.assertIn("no verify", applying.verify(env, unknown)[1])
 
     def test_npm_verify_and_snapshot(self):

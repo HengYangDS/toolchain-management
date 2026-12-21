@@ -38,6 +38,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
   backup file the upgrade printed, to be restored by hand.
 - pnpm entries in `tools.toml` accept a `service` table (`label`, `health`, `version_field`) with
   a `backup` table (`command`, `file_field`).
+- `toolchain plan upgrade` and `apply` cover Go tools: each outdated declared tool is one
+  action from the version its binary records to the module proxy's latest version, with its
+  publish time and OSV Go advisories; apply verifies the binary's recorded version and `plan
+rollback` reinstalls the previous version. A `tap:` target stays refused; taps are
+  reconcile-only.
 
 ### Changed
 

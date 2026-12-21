@@ -148,9 +148,12 @@ Run one batch at a time and finish its checks before the next.
 3. **uv tools**: see [Pins and holds](#pins-and-holds). Do not use `uv tool upgrade --all` for a pinned tool; it does nothing for one.
 4. **npm globals**, named one by one: `"$(mise which npm)" install -g --allow-scripts=<name> <name>@<version>` for a package that needs its install script, without the flag otherwise. Never an unscoped `npm update -g`.
 5. **pnpm global** (Paperclip): `toolchain plan upgrade pnpm:paperclipai`, then `toolchain apply` the same way. The plan backs up the database with the command the catalog declares, installs the registry's `latest` version with pnpm in the toolchain work folder, restarts `ing.paperclip.paperclipai` when its LaunchAgent is enabled and reads `/api/health` on port 3100 for the new version; a failed backup stops before the install. The plan targets the registry's `latest` dist-tag, so a nightly, canary or beta release that becomes `latest` would be taken.
-6. **mise global tools**: `mise use -g <tool>@<version>`.
-7. **App Store**: `mas upgrade <id>` while the app is closed. A TLS error is temporary; retry once.
-8. **Command Line Tools**: `sudo softwareupdate -i "<label>" --agree-to-license` in a terminal tab, after a GO from every session whose lanes use `/usr/bin/git`. It needs the owner's Touch ID.
+6. **Go tools**: `toolchain plan upgrade go:<name>`, then `toolchain apply` the same way. The plan
+   installs the module proxy's latest version with `go install` and apply verifies the version the
+   binary records; rollback reinstalls the previous version.
+7. **mise global tools**: `mise use -g <tool>@<version>`.
+8. **App Store**: `mas upgrade <id>` while the app is closed. A TLS error is temporary; retry once.
+9. **Command Line Tools**: `sudo softwareupdate -i "<label>" --agree-to-license` in a terminal tab, after a GO from every session whose lanes use `/usr/bin/git`. It needs the owner's Touch ID.
 
 ## Pins and holds
 
@@ -212,6 +215,7 @@ The same works for `~/.claude/settings.json`. On 2026-11-18 it showed the Orca r
 | uv tool     | `uv tool install --force` with the requirements, constraints and overrides in the saved receipt, its `python`, and a flag for each `[tool.options]` key (`index` → `--default-index`, `link-mode` → `--link-mode`, `no-build` → `--no-build`, `exclude-newer` → `--exclude-newer`); a key left out drops from the new receipt. Compare the new receipt and `uv pip freeze` with the saved ones                               |
 | npm global  | `"$(mise which npm)" install -g <name>@<previous version>`                                                                                                                                                                                                                                                                                                                                                                   |
 | pnpm global | `toolchain plan rollback <receipt>` runs `pnpm --dir <work> add -g paperclipai@<previous version>`, restarts the LaunchAgent when it is enabled and names the backup file the upgrade printed; restore that backup by hand if migrations ran, knowing it discards data written since. By hand: `pnpm add -g paperclipai@<previous version>`, then the backup restore                                                         |
+| Go tool     | `toolchain plan rollback <receipt>` runs `go install <name>@<previous version>` and verifies the version the binary records. By hand: `go install <name>@<previous version>`                                                                                                                                                                                                                                                 |
 | mise global | `mise use -g <tool>@<previous version>`; it rewrites the request in `~/.config/mise/config.toml`, so undo it with `mise use -g <tool>@<request saved before>` (for example `latest`)                                                                                                                                                                                                                                         |
 | Homebrew    | `toolchain plan rollback <receipt>` runs `brew uninstall --ignore-dependencies --formula <name>` then `brew link <name>` while the replaced keg stays in the Cellar; the plan refuses naming the keg when it is gone. Without the old keg, fetch the previous bottle from ghcr by the sha256 in the homebrew-core history (not rehearsed). A cask rollback is not offered: Homebrew keeps no previous copy of the app bundle |
 

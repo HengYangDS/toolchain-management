@@ -15,7 +15,7 @@ from pathlib import Path
 from toolchain_management import gates
 from toolchain_management import plan as planning
 from toolchain_management.catalog import Check
-from toolchain_management.channels import homebrew, mise, npm, pnpm, uv
+from toolchain_management.channels import go, homebrew, mise, npm, pnpm, uv
 from toolchain_management.process import Fetcher, fetch_status
 from toolchain_management.requirements import normalize_name, requirement_text
 
@@ -139,6 +139,12 @@ def _verify(env: Env, action: dict) -> tuple[bool, str]:
                 return False, health
             detail += f", {health}"
         return True, detail
+    if channel == "go":
+        path = want["binary"]
+        recorded = go.version(env.run, path) if Path(path).is_file() else None
+        version = recorded[1] if recorded else None
+        ok = version == want["installed"]
+        return ok, f"{want['name']} {version}" + ("" if ok else f", wanted {want['installed']}")
     if channel in ("formula", "cask"):
         version = homebrew.installed_version(channel, want["name"], env.run)
         if version != want["installed"]:

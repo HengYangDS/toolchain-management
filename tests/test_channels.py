@@ -323,3 +323,58 @@ class Pnpm(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Go(unittest.TestCase):
+    def test_bin_dir_binary_and_reconcile(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "blogwatcher").write_text("x", encoding="utf-8")
+            r = runner({("go", "env"): (0, folder + "\n/tmp/gopath\n", "")})
+            self.assertEqual(go.bin_dir(r), folder)
+            self.assertEqual(
+                go.binary(folder, "github.com/a/b/cmd/blogwatcher"), folder + "/blogwatcher"
+            )
+            entries = ({"name": "github.com/a/b/cmd/blogwatcher"},)
+            self.assertEqual(go.reconcile(entries, r)["missing"], [])
+        r = runner({("go", "env"): (0, "\n/tmp/gp1:/tmp/gp2\n", "")})
+        self.assertEqual(go.bin_dir(r), "/tmp/gp1/bin")
+
+    def test_version_reads_the_mod_line(self):
+        out = (
+            "/x/blogwatcher: go1.27.5\n"
+            "\tpath\tgithub.com/Hyaxia/blogwatcher/cmd/blogwatcher\n"
+            "\tmod\tgithub.com/Hyaxia/blogwatcher\tv0.0.4\th1:abc=\n"
+        )
+        r = runner({("go", "version", "-m"): (0, out, "")})
+        self.assertEqual(
+            go.version(r, "/x/blogwatcher"), ("github.com/Hyaxia/blogwatcher", "v0.0.4")
+        )
+        bare = runner({("go", "version", "-m"): (0, "/x/t: go1.27.5\n", "")})
+        self.assertIsNone(go.version(bare, "/x/t"))
+
+    def test_escape_proxy_latest_and_install_command(self):
+        self.assertEqual(
+            go.escape("github.com/Hyaxia/blogwatcher"), "github.com/!hyaxia/blogwatcher"
+        )
+        r = runner({("go", "env"): (0, "https://proxy.golang.org,direct\n", "")})
+        self.assertEqual(go.proxy(r), "https://proxy.golang.org")
+        direct = runner({("go", "env"): (0, "direct\n", "")})
+        with self.assertRaises(RuntimeError):
+            go.proxy(direct)
+        seen = []
+
+        def fetch(url):
+            seen.append(url)
+            return {"Version": "v0.0.4", "Time": "2026-08-31T18:27:23Z"}
+
+        self.assertEqual(
+            go.latest(fetch, "https://proxy.golang.org", "github.com/Hyaxia/blogwatcher"),
+            ("v0.0.4", "2026-08-31T18:27:23Z"),
+        )
+        self.assertEqual(seen, ["https://proxy.golang.org/github.com/!hyaxia/blogwatcher/@latest"])
+        with self.assertRaises(RuntimeError):
+            go.latest(lambda url: {"error": "not found"}, "https://proxy.golang.org", "x/y")
+        self.assertEqual(
+            go.install_command("github.com/a/b/cmd/blogwatcher", "v0.1.0"),
+            ["go", "install", "github.com/a/b/cmd/blogwatcher@v0.1.0"],
+        )

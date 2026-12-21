@@ -233,7 +233,8 @@ def run(
                 "from": item.get("from"),
                 "to": item.get("to"),
                 "state": (item.get("before") or {}).get("state"),
-                "command": item["command"],
+                "commands": item["commands"],
+                "runs": [],
                 "status": "not_run",
             }
             for item in actions
@@ -246,16 +247,24 @@ def run(
         if record["status"] != "running":
             continue
         entry["status"] = "running"
-        mark = time.monotonic()
-        code, out, err = env.run(item["command"], ACTION_TIMEOUT, gates.ACTION_ENV)
-        entry.update(
-            started_at=datetime.now(UTC).isoformat(timespec="seconds"),
-            seconds=round(time.monotonic() - mark, 1),
-            exit=code,
-            stdout=out[-8000:],
-            stderr=err[-8000:],
-        )
-        if code:
+        failed = False
+        for command in item["commands"]:
+            mark = time.monotonic()
+            code, out, err = env.run(command, ACTION_TIMEOUT, gates.ACTION_ENV)
+            entry["runs"].append(
+                {
+                    "command": command,
+                    "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
+                    "seconds": round(time.monotonic() - mark, 1),
+                    "exit": code,
+                    "stdout": out[-8000:],
+                    "stderr": err[-8000:],
+                }
+            )
+            if code:
+                failed = True
+                break
+        if failed:
             entry["status"] = "failed"
             record["status"] = "failed"
         else:
@@ -307,8 +316,10 @@ def report(result: dict) -> str:
         line = f"  {item['state'] or item['status']} {item['key']}: {item['from']} -> {item['to']}"
         if item.get("verify"):
             line += f" ({item['verify']['detail']})"
-        elif item.get("stderr"):
-            line += f" (exit {item['exit']}: {item['stderr'].strip()[:200]})"
+        else:
+            last = (item.get("runs") or [{}])[-1]
+            if last.get("stderr"):
+                line += f" (exit {last.get('exit')}: {last['stderr'].strip()[:200]})"
         lines.append(line)
     for check in result["checks"]:
         where = check.get("url") or ", ".join(check.get("paths", []))
@@ -319,44 +330,33 @@ def report(result: dict) -> str:
             f"in {item['file']}"
         )
     if result.get("checks") and any(not c["ok"] for c in result["checks"]):
-        if _homebrew(result):
-            lines.append(
-                "A check failed after the actions ran. Apply never rolls back by itself; "
-                + _undo(result)
-            )
-        else:
-            lines.append(
-                "A check failed after the actions ran. Apply never rolls back by itself; "
-                f"plan rollback {result['id']} to undo, or keep the change and fix the check."
-            )
+        lines.append(
+            "A check failed after the actions ran. Apply never rolls back by itself; "
+            + _undo(result)
+            + " Or keep the change and fix the check."
+        )
     if status in ("failed", "verify_failed"):
         lines.append(f"Apply stopped at the first failure. {_undo(result)}")
     return "\n".join(lines)
 
 
-def _homebrew(result: dict) -> bool:
-    return any(
-        item.get("channel") in ("formula", "cask")
-        for item in result["actions"]
-        if item["status"] != "not_run"
-    )
-
-
 def _undo(result: dict) -> str:
     ran = [item for item in result["actions"] if item["status"] != "not_run"]
-    homebrew = [item for item in ran if item.get("channel") in ("formula", "cask")]
+    rollbackable = [item for item in ran if item.get("channel") != "cask"]
+    casks = [item for item in ran if item.get("channel") == "cask"]
     parts = []
-    if len(ran) > len(homebrew):
-        parts.append(f"Plan rollback {result['id']} to undo the other actions.")
-    if homebrew:
+    if rollbackable:
         kegs = [
             f"{item['key']} ({item['state']['keg']})"
-            for item in homebrew
-            if (item.get("state") or {}).get("keg")
+            for item in rollbackable
+            if item.get("channel") == "formula" and (item.get("state") or {}).get("keg")
         ]
+        text = f"Plan rollback {result['id']} to undo."
+        if kegs:
+            text += " Formula rollback needs the replaced keg: " + ", ".join(kegs) + "."
+        parts.append(text)
+    if casks:
         parts.append(
-            "Homebrew rollback is not offered on this host"
-            + ("; replaced keg: " + ", ".join(kegs) if kegs else "")
-            + "."
+            "Homebrew cask rollback is not offered on this host; reinstall the cask to undo."
         )
     return " ".join(parts) or "Nothing ran."

@@ -135,7 +135,8 @@ def report(plan: dict, path: Path | None = None) -> str:
                     lines.append(
                         f"      moves {change['name']}: {change['from']} -> {change['to']}"
                     )
-        lines.append("      command: " + " ".join(action["command"]))
+        for command in action["commands"]:
+            lines.append("      command: " + " ".join(command))
         for note in action.get("notes", []):
             lines.append(f"      note: {note}")
     return "\n".join(lines)

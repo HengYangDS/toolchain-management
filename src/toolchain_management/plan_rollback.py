@@ -4,7 +4,7 @@ import json
 import tomllib
 from pathlib import Path
 
-from toolchain_management.channels import mise, npm, uv
+from toolchain_management.channels import homebrew, mise, npm, uv
 from toolchain_management.plan import Env, PlanError, sha
 
 
@@ -42,12 +42,39 @@ def _rollback_action(
 
 
 def _homebrew_rollback(item: dict, key: str) -> dict:
+    name = item["name"]
+    if item["channel"] == "cask":
+        raise PlanError(
+            f"no rollback offered for {key}: Homebrew keeps no previous copy of a cask's app bundle"
+        )
     state = item.get("state") or {}
     keg = state.get("keg")
-    where = f"; replaced keg {keg}" if keg else ""
-    raise PlanError(
-        f"no rollback offered for {key}{where}: Homebrew rollback is not rehearsed on this host"
-    )
+    if not keg:
+        raise PlanError(f"no rollback offered for {key}: the receipt records no replaced keg")
+    if not Path(keg).is_dir():
+        raise PlanError(
+            f"no rollback offered for {key}: the replaced keg {keg} is gone; "
+            "Homebrew rollback needs the kept keg"
+        )
+    current, previous = str(item.get("to")), str(item.get("from"))
+    newer = str(Path(keg).parent / current)
+    return {
+        "channel": "formula",
+        "kind": "rollback",
+        "key": key,
+        "name": name,
+        "from": current,
+        "to": previous,
+        "commands": [homebrew.uninstall_command(name), homebrew.link_command(name)],
+        "verify": {"installed": previous, "name": name, "kind": "formula"},
+        "in_use_paths": [keg, newer],
+        "in_use_lsof": [keg, newer],
+        "before": {"files": {}, "state": {"installed": current}},
+        "notes": [
+            f"dependencies installed for {current} stay installed; "
+            f"{previous} is linked again from {keg}"
+        ],
+    }
 
 
 def _uv_rollback(env: Env, folder: Path, item: dict, work: Path, key: str) -> dict:
@@ -88,7 +115,7 @@ def _uv_rollback(env: Env, folder: Path, item: dict, work: Path, key: str) -> di
         "name": name,
         "from": item.get("to"),
         "to": item.get("from"),
-        "command": uv.replay_command(tool, options, constraints, overrides),
+        "commands": [uv.replay_command(tool, options, constraints, overrides)],
         "verify": {
             "installed": item.get("from"),
             "receipt_sha256": sha(saved_text),
@@ -125,7 +152,7 @@ def _npm_rollback(env: Env, folder: Path, item: dict, key: str, observations: di
         "name": name,
         "from": item.get("to"),
         "to": item.get("from"),
-        "command": npm.management_command(executable, name, str(item.get("from")), allow),
+        "commands": [npm.management_command(executable, name, str(item.get("from")), allow)],
         "verify": {"installed": item.get("from"), "name": name},
         "in_use_paths": npm.tool_paths(prefix, name),
         "before": {"files": {}, "state": {"installed": item.get("to")}},
@@ -163,7 +190,7 @@ def _mise_rollback(env: Env, folder: Path, item: dict, key: str) -> dict:
         "name": name,
         "from": current.get("version", item.get("to")),
         "to": item.get("from"),
-        "command": mise.use_command(name, wanted),
+        "commands": [mise.use_command(name, wanted)],
         "verify": verify,
         "in_use_paths": [str(current["install_path"])] if current.get("install_path") else [],
         "before": {

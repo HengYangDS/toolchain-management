@@ -58,7 +58,7 @@ class UvPlan(unittest.TestCase):
         self.assertEqual(action["in_use_paths"], [str(self.tools_dir / "alpha")])
         self.assertIn("uv/alpha/uv-receipt.toml", action["before"]["files"])
         self.assertEqual(
-            action["command"],
+            action["commands"][0],
             [
                 "uv",
                 "tool",
@@ -224,8 +224,8 @@ class UvPlan(unittest.TestCase):
         )
         self.assertEqual(action["verify"]["receipt_sha256"], plan.sha(saved))
         self.assertEqual(action["verify"]["freeze_sha256"], plan.sha("alpha==1.0.0\nbeta==1.0.0\n"))
-        self.assertIn("--constraints", action["command"])
-        self.assertIn("alpha==1.0.0", action["command"])
+        self.assertIn("--constraints", action["commands"][0])
+        self.assertIn("alpha==1.0.0", action["commands"][0])
         with self.assertRaisesRegex(plan.PlanError, "cannot be read"):
             plan.build(env, {"kind": "rollback", "receipt": "nope"})
 
@@ -262,4 +262,4 @@ class UvPlan(unittest.TestCase):
         )
         action = plan.build(env, {"kind": "rollback", "receipt": "r2"})["actions"][0]
         self.assertTrue(any("has no constraints" in note for note in action["notes"]))
-        self.assertNotIn("--constraints", action["command"])
+        self.assertNotIn("--constraints", action["commands"][0])

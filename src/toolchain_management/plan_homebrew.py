@@ -4,7 +4,10 @@ from toolchain_management.channels import homebrew, short
 from toolchain_management.plan import Env, PlanError
 from toolchain_management.plan_upgrade import _notes, _publish
 
-ROLLBACK_NOTE = "no rollback offered: Homebrew rollback is not rehearsed on this host"
+FORMULA_ROLLBACK_NOTE = (
+    "rollback offered while the replaced keg stays in the Cellar; brew cleanup removes it"
+)
+CASK_ROLLBACK_NOTE = "no rollback offered: Homebrew keeps no previous copy of a cask's app bundle"
 
 
 def _plan_homebrew(
@@ -64,6 +67,7 @@ def _plan_homebrew(
             state["keg"] = kegs[-1]
             in_use_paths = kegs
             in_use_lsof = kegs
+            rollback = {"offered": True, "note": FORMULA_ROLLBACK_NOTE}
         else:
             record_info = homebrew.info(env.run, "cask", raw)
             app_bundles = sorted(
@@ -72,6 +76,7 @@ def _plan_homebrew(
             )
             verify["bundles"] = app_bundles
             state["bundles"] = app_bundles
+            rollback = {"offered": False, "note": CASK_ROLLBACK_NOTE}
         actions.append(
             {
                 "channel": kind,
@@ -84,13 +89,13 @@ def _plan_homebrew(
                 "advisories": [],
                 "exempt": False,
                 "closure": [{"name": raw, "from": installed, "to": target}],
-                "command": command,
+                "commands": [command],
                 "verify": verify,
                 "in_use_paths": in_use_paths,
                 "in_use_lsof": in_use_lsof,
                 "app_bundles": app_bundles,
-                "rollback": {"offered": False, "note": ROLLBACK_NOTE},
+                "rollback": rollback,
                 "before": {"files": {}, "state": state},
-                "notes": _notes(publish_note, None, [ROLLBACK_NOTE]),
+                "notes": _notes(publish_note, None, [rollback["note"]]),
             }
         )

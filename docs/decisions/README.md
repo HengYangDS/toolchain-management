@@ -21,6 +21,7 @@ sources; it fixes this page's form and the metadata, body and marks of each reco
 | [DR-0003: A governed product that changes software only after a yes](dr-0003-governed-product.md)          | Accepted | 2026-12-19 |
 | [DR-0004: Plan, apply and rollback for uv, npm and mise](dr-0004-plan-and-apply.md)                        | Accepted | 2026-12-19 |
 | [DR-0005: Homebrew formulae and casks plan, apply and ownership discovery](dr-0005-homebrew-plan-apply.md) | Accepted | 2026-12-20 |
+| [DR-0006: Homebrew formula rollback and multi-command actions](dr-0006-homebrew-formula-rollback.md)       | Accepted | 2026-12-21 |
 
 Accepted: in force. Superseded: a later record replaced it whole. Deprecated: no longer in force,
 with no successor. Rejected: a ruling not to adopt, in force. A record that updates another

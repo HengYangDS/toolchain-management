@@ -156,9 +156,20 @@ def keg(cellar_path: str, name: str, version: str) -> str:
 
 def installed_version(kind: str, name: str, run: Runner) -> str | None:
     """The newest installed version of one formula or cask, or None when it is not installed."""
-    code, out, _ = run(["brew", "list", "--versions", FLAGS[kind], name], DEFAULT_TIMEOUT, ENV)
-    parts = out.split()
-    return parts[-1] if code == 0 and len(parts) > 1 else None
+    code, out, _ = run(["brew", "info", "--json=v2", FLAGS[kind], name], DEFAULT_TIMEOUT, ENV)
+    if code != 0:
+        return None
+    try:
+        records = json.loads(out or "{}").get(KEYS[kind], [])
+    except ValueError:
+        return None
+    if not records:
+        return None
+    installed = records[0].get("installed")
+    if kind == "cask":
+        return installed or None
+    # brew info sorts formula kegs by Homebrew's version order; the last is the newest.
+    return installed[-1].get("version") if installed else None
 
 
 def info(run: Runner, kind: str, name: str) -> dict:
@@ -229,3 +240,11 @@ def publish_time(run: Runner, gh: Callable[[str], object], kind: str, name: str)
 
 def upgrade_command(kind: str, name: str) -> list[str]:
     return ["brew", "upgrade", FLAGS[kind], name]
+
+
+def uninstall_command(name: str) -> list[str]:
+    return ["brew", "uninstall", "--ignore-dependencies", "--formula", name]
+
+
+def link_command(name: str) -> list[str]:
+    return ["brew", "link", name]

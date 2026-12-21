@@ -143,10 +143,14 @@ class ApplyFlow(unittest.TestCase):
         self.assertEqual(receipt["plan_digest"], built["digest"])
         self.assertEqual(receipt["actor"], "host-supply-chain")
         (action,) = receipt["actions"]
-        self.assertEqual((action["key"], action["status"], action["exit"]), ("npm:oh", "ok", 0))
+        self.assertEqual((action["key"], action["status"]), ("npm:oh", "ok"))
+        self.assertEqual(action["commands"], [["npm", "install", "-g", "oh@2.0.0"]])
+        (run,) = action["runs"]
+        self.assertEqual(run["exit"], 0)
+        self.assertEqual(run["command"], ["npm", "install", "-g", "oh@2.0.0"])
         self.assertEqual(action["state"], {"installed": "1.0.0"})
         self.assertEqual(action["verify"], {"ok": True, "detail": "oh 2.0.0"})
-        self.assertIn("added 1 package", action["stdout"])
+        self.assertIn("added 1 package", run["stdout"])
         self.assertEqual(receipt["checks"][0]["ok"], True)
         self.assertEqual(http_ok, ["http://127.0.0.1:9/health"])
         self.assertTrue((folder / "plan.json").is_file())
@@ -227,7 +231,7 @@ class ApplyFlow(unittest.TestCase):
         result = applying.run(env, str(path), built["digest"], "host-supply-chain", frozenset(), "")
         self.assertEqual(result["status"], "failed")
         self.assertEqual([a["status"] for a in result["actions"]], ["failed"])
-        self.assertIn("EACCES", result["actions"][0]["stderr"])
+        self.assertIn("EACCES", result["actions"][0]["runs"][-1]["stderr"])
         self.assertIn("Plan rollback", applying.report(result))
         self.assertEqual(result["checks"], [])
 
@@ -274,7 +278,7 @@ class ApplyFlow(unittest.TestCase):
         self.assertEqual(applied["status"], "ok")
         rb = plan.build(env, {"kind": "rollback", "receipt": applied["id"]})
         (action,) = rb["actions"]
-        self.assertEqual(action["command"], ["npm", "install", "-g", "oh@1.0.0"])
+        self.assertEqual(action["commands"], [["npm", "install", "-g", "oh@1.0.0"]])
         self.assertEqual(rb["actions"][0]["to"], "1.0.0")
         rb_path = plan.write(env, rb)
         host.latest = "1.0.0"
@@ -424,104 +428,6 @@ class Verify(unittest.TestCase):
         self.assertEqual(
             list(applying.snapshot([str(listed)]).values()), [hashlib.sha256(b"x").hexdigest()]
         )
-
-    def test_homebrew_verify_reads_the_version_and_bundles(self):
-        bundle = self.root / "Applications" / "Orca.app"
-        bundle.mkdir(parents=True)
-        replies = {
-            ("brew", "list", "--versions", "--formula", "jq"): (0, "jq 1.8\n", ""),
-            ("brew", "list", "--versions", "--formula", "old"): (0, "old 1.7\n", ""),
-            ("brew", "list", "--versions", "--formula", "gone"): (1, "", "No such formula"),
-            ("brew", "list", "--versions", "--cask", "orca"): (0, "orca 1.4.1\n", ""),
-        }
-        env = self.env(lambda cmd, t, e=None: replies[tuple(cmd[: len(cmd)])])
-        formula = {
-            "channel": "formula",
-            "verify": {"installed": "1.8", "name": "jq", "kind": "formula"},
-        }
-        self.assertEqual(applying.verify(env, formula), (True, "jq 1.8"))
-        stale = {
-            "channel": "formula",
-            "verify": {"installed": "1.8", "name": "old", "kind": "formula"},
-        }
-        self.assertIn("installed 1.7, wanted 1.8", applying.verify(env, stale)[1])
-        absent = {
-            "channel": "formula",
-            "verify": {"installed": "1.8", "name": "gone", "kind": "formula"},
-        }
-        self.assertIn("installed None", applying.verify(env, absent)[1])
-        cask = {
-            "channel": "cask",
-            "verify": {
-                "installed": "1.4.1",
-                "name": "orca",
-                "kind": "cask",
-                "bundles": [str(bundle)],
-            },
-        }
-        self.assertEqual(applying.verify(env, cask), (True, "orca 1.4.1, 1 bundle(s) present"))
-        missing = {**cask, "verify": {**cask["verify"], "bundles": [str(self.root / "Gone.app")]}}
-        self.assertIn("missing bundle(s)", applying.verify(env, missing)[1])
-
-    def test_homebrew_failure_report_names_the_keg_not_a_rollback(self):
-        result = {
-            "id": "r1",
-            "status": "failed",
-            "gates": [],
-            "checks": [],
-            "actions": [
-                {
-                    "key": "formula:jq",
-                    "channel": "formula",
-                    "state": {"installed": "1.7", "keg": "/opt/homebrew/Cellar/jq/1.7"},
-                    "status": "failed",
-                    "from": "1.7",
-                    "to": "1.8",
-                    "exit": 1,
-                    "stderr": "boom",
-                }
-            ],
-        }
-        text = applying.report(result)
-        self.assertIn("Homebrew rollback is not offered on this host", text)
-        self.assertIn("/opt/homebrew/Cellar/jq/1.7", text)
-        self.assertNotIn("Plan rollback", text)
-        mixed = {
-            **result,
-            "actions": [
-                {
-                    "key": "uv:tool",
-                    "channel": "uv",
-                    "state": {"installed": "1.0"},
-                    "status": "ok",
-                    "from": "1.0",
-                    "to": "1.1",
-                },
-                {
-                    "key": "formula:jq",
-                    "channel": "formula",
-                    "state": {"installed": "1.7", "keg": "/opt/homebrew/Cellar/jq/1.7"},
-                    "status": "failed",
-                    "from": "1.7",
-                    "to": "1.8",
-                    "exit": 1,
-                    "stderr": "boom",
-                },
-                {
-                    "key": "formula:just",
-                    "channel": "formula",
-                    "state": {"installed": "1.59", "keg": "/opt/homebrew/Cellar/just/1.59"},
-                    "status": "not_run",
-                    "from": "1.59",
-                    "to": "1.60",
-                },
-            ],
-        }
-        mixed_text = applying.report(mixed)
-        undo = mixed_text.split("Apply stopped", 1)[1]
-        self.assertIn("Plan rollback r1 to undo the other actions.", undo)
-        self.assertIn("/opt/homebrew/Cellar/jq/1.7", undo)
-        self.assertNotIn("/opt/homebrew/Cellar/just/1.59", undo)
 
 
 if __name__ == "__main__":

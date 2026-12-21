@@ -84,7 +84,9 @@ is declared, not cryptographic.
    before it is offered), pnpm with its service's backup, the App Store, Go and taps; the upgrade
    guide then names the product's commands. Done when a real Homebrew batch runs through it.
    The Change `homebrew-plan-apply` builds the Homebrew actions and read-only ownership discovery
-   in `status`; Homebrew rollback is not offered until its rehearsal passes.
+   in `status`; the Change `homebrew-rollback` offers a formula rollback from the kept keg after
+   the 2026-12-20 rehearsal passed (DR-0006), and a cask rollback stays not offered because
+   Homebrew keeps no previous copy of its app bundle.
 
 ## Where an extension joins
 

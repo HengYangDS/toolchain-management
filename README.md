@@ -38,11 +38,14 @@ toolchain apply <plan> --expect-digest <digest> --actor <actor> [--ack <gate>]..
 - `export` prints a Brewfile for `brew bundle`, with local wheels as absolute file URLs.
 - `plan` observes uv, npm, mise and Homebrew formulae and casks and writes the actions, closure
   changes and digest of an upgrade or a rollback to `~/.local/state/toolchain-management/plans/`;
-  it changes nothing. A Homebrew action is one formula or one cask; its rollback is not offered.
+  it changes nothing. A Homebrew action is one formula or one cask; a formula's rollback replays
+  its kept keg and a cask's is not offered.
 - `apply` runs a plan only when its digest still matches a fresh observation, the gates pass and
   `--expect-digest` names the plan the owner said yes to. It saves a receipt with the before
   state under `~/.local/state/toolchain-management/receipts/`, verifies each action, runs the
   declared checks and never rolls back by itself; `plan rollback <receipt>` prepares the undo.
+  A formula rollback runs `brew uninstall --ignore-dependencies --formula <name>` then
+  `brew link <name>` while the replaced keg stays in the Cellar; a cask rollback is not offered.
   A cask action is refused while one of its apps is running; a formula action is refused while a
   process runs from its keg.
 

@@ -22,8 +22,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - `toolchain plan upgrade` and `apply` cover Homebrew formulae and casks, one item per action,
   with the installed version and cask bundles verified after apply. A formula action probes its
   keg with `pgrep` and `lsof`; a cask action is refused while one of its apps is running.
-  Homebrew rollback is not offered, and `plan rollback` refuses a receipt that holds a Homebrew
-  action.
+- `toolchain plan rollback` offers a Homebrew formula rollback while the receipt's replaced keg
+  stays in the Cellar: `brew uninstall --ignore-dependencies --formula <name>` then
+  `brew link <name>`, verified against the previous version. A cask rollback is not offered.
+- A plan action carries `commands`, run in order, and the receipt records each command's output,
+  exit code and timing under `runs`.
 - Cask entries in `tools.toml` accept `apps` and `paths` claims for bundles and paths Homebrew's
   artifacts do not name; `[[unmanaged]]` entries accept the same for what the owner declares.
 - `toolchain status` discovers the `/Applications` apps and PATH executables that no claim covers
@@ -31,6 +34,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ### Changed
 
+- Homebrew verify reads the newest installed version from `brew info --json=v2`, so an upgrade
+  that keeps the replaced keg verifies the target version.
 - The declaration and the local wheels moved to `catalog/`; relative paths in it resolve against
   that directory.
 - Brewfiles are printed by `toolchain export` with absolute wheel URLs, instead of being tracked.

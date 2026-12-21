@@ -199,7 +199,7 @@ def _plan_uv(
             "advisories": advisory_ids,
             "exempt": bool(entry.get("owner_exempt")),
             "closure": closure,
-            "command": command,
+            "commands": [command],
             "verify": {
                 "installed": target,
                 "requirement": main,
@@ -264,9 +264,11 @@ def _plan_npm(env: Env, names: list[str] | None, observations: dict, actions: li
                 "advisories": advisory_ids,
                 "exempt": bool(entry.get("owner_exempt")),
                 "closure": [{"name": raw, "from": frm, "to": target}],
-                "command": npm.management_command(
-                    executable, raw, target, bool(entry.get("allow_scripts"))
-                ),
+                "commands": [
+                    npm.management_command(
+                        executable, raw, target, bool(entry.get("allow_scripts"))
+                    )
+                ],
                 "verify": {"installed": target, "name": raw},
                 "in_use_paths": npm.tool_paths(prefix, raw),
                 "before": {"files": {}, "state": {"installed": frm}},
@@ -323,7 +325,7 @@ def _plan_mise(env: Env, names: list[str] | None, observations: dict, actions: l
                 "advisories": advisory_ids,
                 "exempt": bool(entry.get("owner_exempt")) or raw in excluded,
                 "closure": [{"name": raw, "from": installed, "to": target}],
-                "command": mise.use_command(raw, want),
+                "commands": [mise.use_command(raw, want)],
                 "verify": {"installed": target, "requested": want, "name": raw},
                 "in_use_paths": [str(install_path)] if install_path else [],
                 "before": {

@@ -9,7 +9,7 @@ from plan_fixtures import OLD, env_for, fake_run
 
 from toolchain_management import plan
 from toolchain_management.channels import homebrew
-from toolchain_management.plan_homebrew import ROLLBACK_NOTE
+from toolchain_management.plan_homebrew import CASK_ROLLBACK_NOTE, FORMULA_ROLLBACK_NOTE
 
 JQ_INFO = {
     "name": "jq",
@@ -118,21 +118,22 @@ class HomebrewPlan(unittest.TestCase):
             (action["channel"], action["key"], action["from"], action["to"]),
             ("formula", "formula:jq", "1.7", "1.8"),
         )
-        self.assertEqual(action["command"], ["brew", "upgrade", "--formula", "jq"])
+        self.assertEqual(action["commands"], [["brew", "upgrade", "--formula", "jq"]])
         self.assertEqual(action["published"], OLD)
         self.assertEqual(action["in_use_paths"], [keg])
         self.assertEqual(action["in_use_lsof"], [keg])
         self.assertEqual(action["verify"], {"installed": "1.8", "name": "jq", "kind": "formula"})
         self.assertEqual(action["before"]["state"], {"installed": "1.7", "keg": keg})
-        self.assertEqual(action["rollback"], {"offered": False, "note": ROLLBACK_NOTE})
-        self.assertIn(ROLLBACK_NOTE, action["notes"])
-        self.assertIn("note: no rollback offered", plan.report(built))
+        self.assertEqual(action["rollback"], {"offered": True, "note": FORMULA_ROLLBACK_NOTE})
+        self.assertIn(FORMULA_ROLLBACK_NOTE, action["notes"])
+        self.assertIn("note: rollback offered while the replaced keg stays", plan.report(built))
 
     def test_cask_upgrade_action_names_its_bundles(self):
         env = self.env()
         built = plan.build(env, {"kind": "upgrade", "targets": ["cask:orca"], "packages": []})
         (action,) = built["actions"]
-        self.assertEqual(action["command"], ["brew", "upgrade", "--cask", "orca"])
+        self.assertEqual(action["commands"], [["brew", "upgrade", "--cask", "orca"]])
+        self.assertEqual(action["rollback"], {"offered": False, "note": CASK_ROLLBACK_NOTE})
         self.assertEqual(action["app_bundles"], ["/Applications/Orca.app"])
         self.assertEqual(action["in_use_paths"], [])
         self.assertEqual(action["verify"]["bundles"], ["/Applications/Orca.app"])
@@ -208,44 +209,84 @@ class HomebrewPlan(unittest.TestCase):
         self.assertIsNone(action["published"])
         self.assertTrue(any("publish time not read" in note for note in action["notes"]))
 
-    def test_rollback_of_a_homebrew_receipt_is_refused(self):
-        state = self.root / "state"
-        folder = state / "receipts" / "r-hb"
-        folder.mkdir(parents=True)
+    def receipt(self, action):
+        folder = self.root / "state" / "receipts" / "r-hb"
+        folder.mkdir(parents=True, exist_ok=True)
         (folder / "receipt.json").write_text(
-            json.dumps(
-                {
-                    "id": "r-hb",
-                    "actions": [
-                        {
-                            "channel": "formula",
-                            "name": "jq",
-                            "from": "1.7",
-                            "to": "1.8",
-                            "state": {"installed": "1.7", "keg": "/opt/homebrew/Cellar/jq/1.7"},
-                            "status": "ok",
-                        }
-                    ],
-                }
-            ),
-            encoding="utf-8",
+            json.dumps({"id": "r-hb", "actions": [action]}), encoding="utf-8"
         )
-        env = self.env()
-        with self.assertRaisesRegex(plan.PlanError, "replaced keg /opt/homebrew/Cellar/jq/1.7"):
-            plan.build(env, {"kind": "rollback", "receipt": "r-hb"})
-        (folder / "receipt.json").write_text(
-            json.dumps(
-                {
-                    "id": "r-hb",
-                    "actions": [
-                        {"channel": "cask", "name": "orca", "from": "1", "to": "2", "status": "ok"}
-                    ],
-                }
-            ),
-            encoding="utf-8",
+
+    def test_formula_rollback_replays_the_kept_keg(self):
+        keg = self.root / "Cellar" / "jq" / "1.7"
+        keg.mkdir(parents=True)
+        self.receipt(
+            {
+                "channel": "formula",
+                "name": "jq",
+                "from": "1.7",
+                "to": "1.8",
+                "state": {"installed": "1.7", "keg": str(keg)},
+                "status": "ok",
+            }
         )
-        with self.assertRaisesRegex(plan.PlanError, "no rollback offered for cask:orca"):
-            plan.build(env, {"kind": "rollback", "receipt": "r-hb"})
+        built = plan.build(self.env(), {"kind": "rollback", "receipt": "r-hb"})
+        (action,) = built["actions"]
+        newer = str(keg.parent / "1.8")
+        self.assertEqual(
+            (action["channel"], action["kind"], action["key"], action["from"], action["to"]),
+            ("formula", "rollback", "formula:jq", "1.8", "1.7"),
+        )
+        self.assertEqual(
+            action["commands"],
+            [
+                ["brew", "uninstall", "--ignore-dependencies", "--formula", "jq"],
+                ["brew", "link", "jq"],
+            ],
+        )
+        self.assertEqual(action["verify"], {"installed": "1.7", "name": "jq", "kind": "formula"})
+        self.assertEqual(action["in_use_paths"], [str(keg), newer])
+        self.assertEqual(action["in_use_lsof"], [str(keg), newer])
+        self.assertEqual(action["before"], {"files": {}, "state": {"installed": "1.8"}})
+        self.assertTrue(any("stay installed" in note for note in action["notes"]))
+        text = plan.report(built)
+        self.assertEqual(text.count("      command: "), 2)
+        self.assertIn("brew uninstall --ignore-dependencies --formula jq", text)
+        self.assertIn("brew link jq", text)
+
+    def test_formula_rollback_refuses_a_missing_keg(self):
+        self.receipt(
+            {
+                "channel": "formula",
+                "name": "jq",
+                "from": "1.7",
+                "to": "1.8",
+                "state": {"installed": "1.7", "keg": "/opt/homebrew/Cellar/jq/1.7"},
+                "status": "ok",
+            }
+        )
+        with self.assertRaisesRegex(
+            plan.PlanError, "replaced keg /opt/homebrew/Cellar/jq/1.7 is gone"
+        ):
+            plan.build(self.env(), {"kind": "rollback", "receipt": "r-hb"})
+
+    def test_rollback_refuses_a_receipt_without_a_keg_or_with_a_cask(self):
+        self.receipt(
+            {
+                "channel": "formula",
+                "name": "jq",
+                "from": "1.7",
+                "to": "1.8",
+                "state": {"installed": "1.7"},
+                "status": "ok",
+            }
+        )
+        with self.assertRaisesRegex(plan.PlanError, "records no replaced keg"):
+            plan.build(self.env(), {"kind": "rollback", "receipt": "r-hb"})
+        self.receipt({"channel": "cask", "name": "orca", "from": "1", "to": "2", "status": "ok"})
+        with self.assertRaisesRegex(
+            plan.PlanError, "no rollback offered for cask:orca: Homebrew keeps no previous copy"
+        ):
+            plan.build(self.env(), {"kind": "rollback", "receipt": "r-hb"})
 
 
 class Helpers(unittest.TestCase):
@@ -274,20 +315,43 @@ class Helpers(unittest.TestCase):
     def test_installed_version_info_and_commands(self):
         run = fake_run(
             {
-                ("brew", "list", "--versions", "--formula", "jq"): (0, "jq 1.7 1.8\n", ""),
-                ("brew", "list", "--versions", "--cask", "orca"): (0, "orca 1.4.1\n", ""),
-                ("brew", "list", "--versions", "--formula", "gone"): (1, "", "No such formula"),
                 ("brew", "info", "--json=v2", "--formula", "jq"): (
                     0,
-                    json.dumps({"formulae": [JQ_INFO]}),
+                    json.dumps(
+                        {
+                            "formulae": [
+                                {
+                                    **JQ_INFO,
+                                    "installed": [{"version": "1.7"}, {"version": "1.8"}],
+                                }
+                            ]
+                        }
+                    ),
                     "",
+                ),
+                ("brew", "info", "--json=v2", "--cask", "orca"): (
+                    0,
+                    json.dumps({"casks": [{**ORCA_INFO, "installed": "1.4.1"}]}),
+                    "",
+                ),
+                ("brew", "info", "--json=v2", "--cask", "nothere"): (
+                    0,
+                    json.dumps({"casks": [{**ORCA_INFO, "installed": None}]}),
+                    "",
+                ),
+                ("brew", "info", "--json=v2", "--formula", "gone"): (
+                    1,
+                    "",
+                    "No available formula",
                 ),
                 ("brew", "info", "--json=v2", "--formula", "none"): (0, '{"formulae": []}', ""),
             }
         )
         self.assertEqual(homebrew.installed_version("formula", "jq", run), "1.8")
         self.assertEqual(homebrew.installed_version("cask", "orca", run), "1.4.1")
+        self.assertIsNone(homebrew.installed_version("cask", "nothere", run))
         self.assertIsNone(homebrew.installed_version("formula", "gone", run))
+        self.assertIsNone(homebrew.installed_version("formula", "none", run))
         self.assertEqual(homebrew.info(run, "formula", "jq")["tap"], "homebrew/core")
         self.assertEqual(homebrew.info(run, "formula", "none"), {})
         self.assertEqual(
@@ -297,6 +361,11 @@ class Helpers(unittest.TestCase):
         self.assertEqual(
             homebrew.upgrade_command("cask", "orca"), ["brew", "upgrade", "--cask", "orca"]
         )
+        self.assertEqual(
+            homebrew.uninstall_command("jq"),
+            ["brew", "uninstall", "--ignore-dependencies", "--formula", "jq"],
+        )
+        self.assertEqual(homebrew.link_command("jq"), ["brew", "link", "jq"])
         self.assertEqual(
             homebrew.cask_claims(
                 {"artifacts": [{"binary": [{"target": "/usr/local/bin/orca"}]}]},

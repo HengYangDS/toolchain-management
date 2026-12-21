@@ -229,16 +229,41 @@ def requirement_lines(requirements: list[dict]) -> list[str]:
     return [requirement_text(item) for item in requirements]
 
 
+def requirement_args(requirements: list[str]) -> list[str]:
+    """`uv tool install` takes one package; every further requirement goes with `--with`."""
+    if not requirements:
+        return []
+    args = [requirements[0]]
+    for requirement in requirements[1:]:
+        args += ["--with", requirement]
+    return args
+
+
 def constraint_lines(requirements: list[dict]) -> list[str]:
     """The lines of a receipt's constraints or overrides, as a constraints file holds them."""
     return [requirement_text(item) for item in requirements]
 
 
 def replay_command(
-    tool: dict, options: dict, constraints: str | None, overrides: str | None
+    tool: dict,
+    options: dict,
+    constraints: str | None,
+    overrides: str | None,
+    name: str | None = None,
 ) -> list[str]:
-    """The `uv tool install --force` that replays a saved receipt."""
-    cmd = ["uv", "tool", "install", "--force", *requirement_lines(tool.get("requirements", []))]
+    """The `uv tool install --force` that replays a saved receipt, the tool's own requirement
+    first."""
+    requirements = list(tool.get("requirements", []))
+    if name:
+        key = normalize_name(name)
+        requirements.sort(key=lambda item: normalize_name(item.get("name", "")) != key)
+    cmd = [
+        "uv",
+        "tool",
+        "install",
+        "--force",
+        *requirement_args(requirement_lines(requirements)),
+    ]
     if constraints:
         cmd += ["--constraints", constraints]
     if overrides:
@@ -263,13 +288,25 @@ def upgrade_command(
     as constraints."""
     key = normalize_name(name)
     moved = moved or {}
+    items = sorted(
+        tool.get("requirements", []),
+        key=lambda item: normalize_name(item.get("name", "")) != key,
+    )
     requirements = [
         main
         if normalize_name(item.get("name", "")) == key
         else moved.get(normalize_name(item.get("name", "")), requirement_text(item))
-        for item in tool.get("requirements", [])
+        for item in items
     ]
-    cmd = ["uv", "tool", "install", "--force", *requirements, "--constraints", constraints]
+    cmd = [
+        "uv",
+        "tool",
+        "install",
+        "--force",
+        *requirement_args(requirements),
+        "--constraints",
+        constraints,
+    ]
     if overrides:
         cmd += ["--overrides", overrides]
     if tool.get("python"):

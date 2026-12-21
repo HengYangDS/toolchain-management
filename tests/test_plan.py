@@ -145,7 +145,7 @@ class UvPlan(unittest.TestCase):
         self.assertEqual(req_in.read_text(encoding="utf-8"), "alpha[mcp]\nbeta\n")
         command = action["commands"][0]
         self.assertIn("alpha[mcp]==2.0.0", command)
-        self.assertIn("beta==1.1.0", command)
+        self.assertEqual(command[command.index("--with") + 1], "beta==1.1.0")
         self.assertNotIn("beta==1.0.0", command)
 
     def test_young_target_asks_osv_and_records_advisories(self):

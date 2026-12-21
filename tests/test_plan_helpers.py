@@ -88,6 +88,7 @@ class UvHelpers(unittest.TestCase):
                 "install",
                 "--force",
                 "alpha[mcp,sql]==1.0.0",
+                "--with",
                 "gamma",
                 "--constraints",
                 "/c.txt",
@@ -109,6 +110,7 @@ class UvHelpers(unittest.TestCase):
                 "install",
                 "--force",
                 "alpha==2.0.0",
+                "--with",
                 "gamma",
                 "--constraints",
                 "/pins.txt",
@@ -133,7 +135,19 @@ class UvHelpers(unittest.TestCase):
             {"beta": "beta==1.1.0"},
         )
         self.assertEqual(
-            moved[:6], ["uv", "tool", "install", "--force", "alpha==2.0.0", "beta==1.1.0"]
+            moved[:7],
+            ["uv", "tool", "install", "--force", "alpha==2.0.0", "--with", "beta==1.1.0"],
+        )
+        reordered = uv.replay_command(
+            {"requirements": [{"name": "gamma"}, {"name": "alpha", "specifier": "==1.0.0"}]},
+            {},
+            None,
+            None,
+            "alpha",
+        )
+        self.assertEqual(
+            reordered,
+            ["uv", "tool", "install", "--force", "alpha==1.0.0", "--with", "gamma"],
         )
         self.assertTrue(uv.exact_pin("==1.2.3"))
         self.assertFalse(uv.exact_pin("<2"))

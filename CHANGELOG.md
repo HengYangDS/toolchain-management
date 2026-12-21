@@ -50,6 +50,9 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- A uv install names one package and passes every further receipt requirement with
+  `--with`, the tool's own requirement first, so a receipt holding `with` packages
+  installs and replays.
 - A uv move's named packages pass an exact receipt pin: a package named by `moves_with`
   or `--package` has its exact `==` pin dropped from the compile input, and the install
   command pins it to the version the compile resolved.

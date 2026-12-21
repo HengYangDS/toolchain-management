@@ -121,7 +121,7 @@ def _uv_rollback(env: Env, folder: Path, item: dict, work: Path, key: str) -> di
         "name": name,
         "from": item.get("to"),
         "to": item.get("from"),
-        "commands": [uv.replay_command(tool, options, constraints, overrides)],
+        "commands": [uv.replay_command(tool, options, constraints, overrides, name)],
         "verify": {
             "installed": item.get("from"),
             "receipt_sha256": sha(saved_text),

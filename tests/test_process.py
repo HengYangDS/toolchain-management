@@ -50,6 +50,13 @@ class Process(unittest.TestCase):
             time.sleep(0.05)
         self.fail(f"process {grandchild} outlived the deadline")
 
+    def test_run_replaces_bytes_that_are_not_utf8(self):
+        script = (
+            "import sys; sys.stdout.buffer.write(b'a\\xffb'); sys.stderr.buffer.write(b'c\\xfe')"
+        )
+        code, out, err = process.run([sys.executable, "-c", script], 30)
+        self.assertEqual((code, out, err), (0, "a\ufffdb", "c\ufffd"))
+
     def test_checked_raises_with_stderr_or_exit_code(self):
         self.assertEqual(process.checked((0, "out", ""), "x"), "out")
         with self.assertRaisesRegex(RuntimeError, "boom"):

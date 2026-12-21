@@ -50,6 +50,8 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- The output of the commands the product runs is read as UTF-8 with replacement for bytes that
+  are not valid UTF-8, so a gate reading `lsof` no longer fails on such output.
 - Homebrew verify reads the newest installed version from `brew info --json=v2`, so an upgrade
   that keeps the replaced keg verifies the target version.
 - The declaration and the local wheels moved to `catalog/`; relative paths in it resolve against

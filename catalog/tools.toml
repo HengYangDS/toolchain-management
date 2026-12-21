@@ -56,6 +56,7 @@ formulae = [
   { name = "container", desc = "Create and run Linux containers using lightweight virtual machines" },
   { name = "context7-mcp", desc = "Up-to-date code documentation for LLMs and AI code editors" },
   { name = "coreutils", desc = "GNU File, Shell, and Text utilities" },
+  { name = "cosign", desc = "Container Signing" },
   { name = "cue", desc = "Validate and define text-based and dynamic configuration" },
   { name = "curl", desc = "Get a file from an HTTP, HTTPS or FTP server" },
   { name = "d2", desc = "Modern diagram scripting language that turns text to diagrams" },
@@ -410,6 +411,7 @@ npm = [
   { name = "mcporter", desc = "Model Context Protocol runtime and CLI generator", note = "mcporter 0.18.0 moved from steipete/tap to npm on 12-14 (same project, openclaw/mcporter); the tap was re-added on 12-15 for remindctl and songsee, so `brew doctor` warns about the core-name collision again (the owner chose on 12-16 16:57:14 to keep it, a known exception like D-162 orca)" },
   { name = "oh-my-codex" },
   { name = "rea-agents" },
+  { name = "rust-anything" },
   { name = "teamai-cli" },
 ]
 

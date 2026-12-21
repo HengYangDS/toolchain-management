@@ -22,14 +22,15 @@ reads the installed version.
 DR-0005 put Homebrew formulae and casks under the plan-and-apply contract and withheld rollback
 until task 7.2 rehearsed it and the guide's rollback table recorded the native command. The
 rehearsal ran on this host on 2026-12-20 (`~/projects/handoffs/2026-12-20-host-upgrade/README.md`,
-Task 7.2): `HOMEBREW_NO_INSTALL_CLEANUP=1 brew upgrade --formula libngtcp2` kept the 1.26.0 keg
-beside the 1.27.0 keg; `brew uninstall --ignore-dependencies --formula libngtcp2` removed the
-1.27.0 keg and left the 1.26.0 keg unlinked; `brew link libngtcp2` linked it again. The
-bottle-install path without the old keg was not rehearsed.
+Task 7.2): Homebrew's upgrade of libngtcp2 with its cleanup suppressed kept the 1.26.0 keg
+beside the 1.27.0 keg; Homebrew's uninstall of the formula ignoring dependencies removed the
+1.27.0 keg and left the 1.26.0 keg unlinked; Homebrew's link of the formula linked it again.
+The bottle-install path without the old keg was not rehearsed.
 
-The rehearsal also showed that `brew list --versions` lists kegs in directory order (`libngtcp2
-1.27.0 1.26.0`), while the verify read took the last token as the installed version, so a
-successful formula upgrade with the replaced keg kept would have been recorded `verify_failed`.
+The rehearsal also showed that Homebrew's list of installed versions prints kegs in directory
+order (the 1.27.0 keg before the 1.26.0 keg), while the verify read took the last token as the
+installed version, so a successful formula upgrade with the replaced keg kept would have been
+recorded `verify_failed`.
 
 ## Decision
 
@@ -37,18 +38,18 @@ successful formula upgrade with the replaced keg kept would have been recorded `
   them in order, records each run's command, start time, seconds, exit code, stdout and stderr
   under the receipt action's `runs`, stops the action at the first non-zero exit, and verifies
   the channel after the last command. A single-command action holds one entry.
-- `toolchain plan rollback` plans a formula rollback while the receipt's recorded replaced keg
-  still exists: `brew uninstall --ignore-dependencies --formula <name>` then
-  `brew link <name>`, from the receipt's target version to its previous version, verified
-  against the previous version. The plan notes that dependencies installed for the newer version
-  stay installed. It refuses, naming the keg path, when the replaced keg is gone or the receipt
+- The rollback planner plans a formula rollback while the receipt's recorded replaced keg still
+  exists: Homebrew's uninstall of the formula ignoring dependencies, then Homebrew's link
+  of it, from the receipt's target version to its previous version, verified against the
+  previous version. The plan notes that dependencies installed for the newer version stay
+  installed. It refuses, naming the keg path, when the replaced keg is gone or the receipt
   records none.
 - A cask rollback stays not offered: Homebrew keeps no previous copy of a cask's app bundle. A
   formula upgrade action records rollback as offered while the replaced keg stays in the
   Cellar, and a cask action as not offered. A failed batch's report names the rollback plan and
   the replaced kegs a formula rollback needs, and the cask refusal for casks that ran.
-- Homebrew verify reads the newest installed version from `brew info --json=v2`: the last entry
-  of a formula's `installed` list, which Homebrew sorts by version, or a cask's `installed`
+- Homebrew verify reads the newest installed version from Homebrew's JSON v2 info: the last
+  entry of a formula's `installed` list, which Homebrew sorts by version, or a cask's `installed`
   string.
 
 ## Alternatives Rejected
@@ -63,7 +64,7 @@ successful formula upgrade with the replaced keg kept would have been recorded `
 
 ## Consequences and Boundary
 
-- Homebrew formula rollback is offered only while the replaced keg exists; `brew cleanup`
+- Homebrew formula rollback is offered only while the replaced keg exists; Homebrew's cleanup
   removes it and the rollback plan then refuses naming the keg.
 - A rollback removes the newer keg with `--ignore-dependencies`; dependencies only the newer
   version installed stay on the host.

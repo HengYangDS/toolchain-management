@@ -111,10 +111,11 @@ Every acknowledgement and the owner's words SHALL be recorded in the receipt.
 
 ### Requirement: Apply runs one action at a time and stops at the first failure
 
-Apply SHALL run each action with a deadline, closed stdin and the native no-prompt settings,
-record its command, output, exit code and timing in the receipt, and stop at the first failure;
-actions after it SHALL be recorded as `not_run`. After each successful command it SHALL verify
-the channel's state and stop with `verify_failed` when the state does not match the plan.
+Apply SHALL run each action's commands in order, each with a deadline, closed stdin and the
+native no-prompt settings, record each command, its output, exit code and timing in the
+receipt, and stop at the first failure; actions after it SHALL be recorded as `not_run`. After
+all of an action's commands succeed it SHALL verify the channel's state and stop with
+`verify_failed` when the state does not match the plan.
 
 #### Scenario: An install command fails
 
@@ -137,8 +138,8 @@ check's result and the catalog follow-up. The receipt SHALL be written after eac
 #### Scenario: A receipt is read after a successful apply
 
 - **WHEN** an apply finishes with status `ok`
-- **THEN** the receipt names the actor, the digest, every action with its command and exit code,
-  and each check's result
+- **THEN** the receipt names the actor, the digest, every action with its commands and each
+  run's exit code, and each check's result
 
 ### Requirement: Post-batch checks report failure without rolling back
 
@@ -191,7 +192,7 @@ request verifies the requested version instead.
 
 #### Scenario: A rollback checks the host after it runs
 
-- **WHEN** a rollback action's command succeeds
+- **WHEN** all of a rollback action's commands succeed
 - **THEN** the apply verifies the installed version and the saved receipt, freeze or config
   bytes before it marks the action `ok`
 

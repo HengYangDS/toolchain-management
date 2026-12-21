@@ -154,6 +154,9 @@ class UvHelpers(unittest.TestCase):
         )
         self.assertEqual(uv.main_requirement("alpha", None, "2.0.0"), "alpha==2.0.0")
         self.assertEqual(
+            uv.main_requirement("alpha", {"name": "alpha", "extras": ["mcp"]}, None), "alpha[mcp]"
+        )
+        self.assertEqual(
             uv.pins_map(["alpha==1.0.0", "raw @ file:///x"]),
             {"alpha": "alpha==1.0.0", "raw @ file:///x": "raw @ file:///x"},
         )

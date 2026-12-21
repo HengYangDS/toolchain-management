@@ -143,8 +143,10 @@ def _plan_uv(
             (i for i, r in enumerate(requirements) if normalize_name(r.get("name", "")) == key), 0
         )
         texts = [requirement_text(r) for r in requirements]
-        main = uv.main_requirement(installed_name, entry, target) if moved else texts[main_at]
-        texts[main_at] = main
+        main = texts[main_at]
+        if moved:
+            # Unpinned, so uv resolves the newest version the release-age window allows.
+            texts[main_at] = uv.main_requirement(installed_name, entry, None)
         work.mkdir(parents=True, exist_ok=True)
         req_in = work / f"uv-{installed_name}-requirements.in"
         pins_out = work / f"uv-{installed_name}-pins.txt"
@@ -172,7 +174,23 @@ def _plan_uv(
             )
         pins = uv.parse_pins(pins_out.read_text(encoding="utf-8"))
         new_map = uv.pins_map(pins)
-        if new_map.get(key) != f"{key}=={target}":
+        if moved:
+            resolved = new_map.get(key, "")
+            if not resolved.startswith(f"{key}=="):
+                raise PlanError(
+                    f"uv pip compile for {installed_name} resolved {resolved or 'nothing'}, "
+                    f"not {key}==<version>"
+                )
+            target = resolved.split("==", 1)[1]
+            if target == installed:
+                continue
+            installed_published, _ = _publish(
+                uv.pypi_upload_time, env.fetch, installed_name, installed
+            )
+            if _age_ok(installed_published, env.now, env.age_hours) is False:
+                continue
+            main = uv.main_requirement(installed_name, entry, target)
+        elif new_map.get(key) != f"{key}=={target}":
             raise PlanError(
                 f"uv pip compile for {installed_name} resolved {new_map.get(key)}, "
                 f"not {key}=={target}"

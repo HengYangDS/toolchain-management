@@ -300,9 +300,9 @@ def parse_pins(text: str) -> list[str]:
     return sorted(pins)
 
 
-def main_requirement(name: str, entry: dict | None, target: str) -> str:
-    """The tool's own requirement pinned to a target version, extras kept."""
+def main_requirement(name: str, entry: dict | None, target: str | None) -> str:
+    """The tool's own requirement, extras kept, pinned to `target` when one is given."""
     extras = ""
     if entry and entry.get("extras"):
         extras = "[" + ",".join(sorted(entry["extras"])) + "]"
-    return f"{normalize_name(name)}{extras}=={target}"
+    return f"{normalize_name(name)}{extras}" + (f"=={target}" if target else "")

@@ -109,7 +109,7 @@ class UvPlan(unittest.TestCase):
 
     def test_young_target_asks_osv_and_records_advisories(self):
         def young(url):
-            return {"urls": [{"upload_time_iso_8601": YOUNG}]}
+            return {"urls": [{"upload_time_iso_8601": YOUNG if "/2.0.0/" in url else OLD}]}
 
         asked = []
         env = env_for(
@@ -133,6 +133,55 @@ class UvPlan(unittest.TestCase):
         )
         noted = plan.build(failing, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
         self.assertTrue(any("advisory query failed" in n for n in noted["actions"][0]["notes"]))
+
+    def compile_pins(self, version):
+        def compile_to(cmd):
+            self.commands.append(list(cmd))
+            Path(cmd[cmd.index("-o") + 1]).write_text(
+                f"# via alpha\nbeta==1.0.0\nalpha=={version}\n", encoding="utf-8"
+            )
+            return 0, "", ""
+
+        return {("uv", "pip", "compile"): compile_to}
+
+    def test_newest_younger_than_age_waits_with_no_action(self):
+        env = env_for(
+            self.root,
+            {"uv": [{"name": "alpha", "extras": ["mcp"]}]},
+            replies=self.replies,
+            writes=self.compile_pins("1.0.0"),
+        )
+        every = plan.build(env, {"kind": "upgrade", "targets": [], "packages": []})
+        named = plan.build(env, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
+        self.assertEqual((every["actions"], named["actions"]), ([], []))
+        self.assertEqual(Path(self.commands[-1][3]).read_text(encoding="utf-8"), "alpha[mcp]\n")
+
+    def test_newest_younger_than_age_moves_to_the_newest_allowed(self):
+        env = env_for(
+            self.root,
+            {"uv": [{"name": "alpha"}]},
+            replies=self.replies,
+            writes=self.compile_pins("1.5.0"),
+        )
+        built = plan.build(env, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
+        (action,) = built["actions"]
+        self.assertEqual((action["from"], action["to"]), ("1.0.0", "1.5.0"))
+        self.assertIn("alpha==1.5.0", action["commands"][0])
+        self.assertEqual(action["verify"]["requirement"], "alpha==1.5.0")
+
+    def test_installed_younger_than_age_is_not_moved_back(self):
+        def fetch(url):
+            return {"urls": [{"upload_time_iso_8601": YOUNG if "/1.0.0/" in url else OLD}]}
+
+        env = env_for(
+            self.root,
+            {"uv": [{"name": "alpha"}]},
+            replies=self.replies,
+            writes=self.compile_pins("0.9.0"),
+            fetch=fetch,
+        )
+        built = plan.build(env, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
+        self.assertEqual(built["actions"], [])
 
     def test_refusals(self):
         (self.root / "catalog").mkdir(exist_ok=True)

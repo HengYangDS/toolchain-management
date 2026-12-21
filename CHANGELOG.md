@@ -50,6 +50,10 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- A uv upgrade's target is the newest version the release-age window allows: the tool's
+  requirement is resolved unpinned under the window, so a newest release younger than the age
+  waits for the next pass instead of failing `toolchain plan upgrade`, and an installed
+  version younger than the age is not moved back.
 - The output of the commands the product runs is read as UTF-8 with replacement for bytes that
   are not valid UTF-8, so a gate reading `lsof` no longer fails on such output.
 - Homebrew verify reads the newest installed version from `brew info --json=v2`, so an upgrade

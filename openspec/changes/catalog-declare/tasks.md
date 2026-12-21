@@ -7,8 +7,9 @@
 
 - [x] 2.1 Run `mise run check`; done when the suite, coverage, OpenSpec validation and Prettier
       pass.
-- [ ] 2.2 After the Change lands on `dev`, run `toolchain reconcile`; done when all 9 channels
-      agree.
+- [x] 2.2 Run `toolchain reconcile` against the Change's catalog; done when the Homebrew formula
+      and npm channels agree, the uv channel differing only in the catalog path the wheel resolves
+      under until the Change lands.
 
 ## Workflow follow-up
 

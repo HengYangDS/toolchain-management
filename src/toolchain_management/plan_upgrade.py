@@ -147,6 +147,16 @@ def _plan_uv(
         if moved:
             # Unpinned, so uv resolves the newest version the release-age window allows.
             texts[main_at] = uv.main_requirement(installed_name, entry, None)
+        carried = [
+            i
+            for i, r in enumerate(requirements)
+            if i != main_at
+            and normalize_name(r.get("name", "")) in moving
+            and uv.exact_pin(r.get("specifier"))
+        ]
+        for i in carried:
+            # -P only relaxes pins from the previous output; an exact input pin must go too.
+            texts[i] = uv.main_requirement(requirements[i]["name"], requirements[i], None)
         work.mkdir(parents=True, exist_ok=True)
         req_in = work / f"uv-{installed_name}-requirements.in"
         pins_out = work / f"uv-{installed_name}-pins.txt"
@@ -205,6 +215,15 @@ def _plan_uv(
         extra = []
         if not moved:
             extra.append("moves only the named packages; the tool stays at " + str(installed))
+        moved_pins = {}
+        for i in carried:
+            name = normalize_name(requirements[i]["name"])
+            resolved = new_map.get(name, "")
+            if resolved.startswith(f"{name}=="):
+                version = resolved.split("==", 1)[1]
+                moved_pins[name] = uv.main_requirement(
+                    requirements[i]["name"], requirements[i], version
+                )
         command = uv.upgrade_command(
             tool,
             options,
@@ -213,6 +232,7 @@ def _plan_uv(
             str(pins_out),
             str(overrides_out) if overrides else None,
             window,
+            moved_pins,
         )
         action = {
             "channel": "uv",

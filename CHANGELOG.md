@@ -50,6 +50,9 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- A uv move's named packages pass an exact receipt pin: a package named by `moves_with`
+  or `--package` has its exact `==` pin dropped from the compile input, and the install
+  command pins it to the version the compile resolved.
 - A uv upgrade's target is the newest version the release-age window allows: the tool's
   requirement is resolved unpinned under the window, so a newest release younger than the age
   waits for the next pass instead of failing `toolchain plan upgrade`, and an installed

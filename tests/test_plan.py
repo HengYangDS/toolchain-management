@@ -107,6 +107,47 @@ class UvPlan(unittest.TestCase):
         self.assertIn("-P", self.commands[-1])
         self.assertIn("beta", self.commands[-1])
 
+    def test_moves_with_unpins_a_pinned_requirement_and_installs_its_resolved_version(self):
+        self.receipt.write_text(
+            "[tool]\nrequirements = "
+            + toml_value(
+                [
+                    {"name": "alpha", "extras": ["mcp"], "specifier": "==1.0.0"},
+                    {"name": "beta", "specifier": "==1.0.0"},
+                ]
+            )
+            + '\npython = "/usr/bin/python3"\n[tool.options]\nlink-mode = "clone"\n',
+            encoding="utf-8",
+        )
+
+        def compile(cmd):
+            self.commands.append(list(cmd))
+            pins = Path(cmd[cmd.index("-o") + 1])
+            pins.write_text("# via alpha\nbeta==1.1.0\nalpha==2.0.0\n", encoding="utf-8")
+            return 0, "", ""
+
+        env = env_for(
+            self.root,
+            {"uv": [{"name": "alpha", "extras": ["mcp"], "moves_with": ["beta"]}]},
+            replies=self.replies,
+            writes={("uv", "pip", "compile"): compile},
+        )
+        built = plan.build(env, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
+        (action,) = built["actions"]
+        self.assertEqual(
+            action["closure"],
+            [
+                {"name": "alpha", "from": "1.0.0", "to": "2.0.0"},
+                {"name": "beta", "from": "1.0.0", "to": "1.1.0"},
+            ],
+        )
+        req_in = Path(self.commands[-1][3])
+        self.assertEqual(req_in.read_text(encoding="utf-8"), "alpha[mcp]\nbeta\n")
+        command = action["commands"][0]
+        self.assertIn("alpha[mcp]==2.0.0", command)
+        self.assertIn("beta==1.1.0", command)
+        self.assertNotIn("beta==1.0.0", command)
+
     def test_young_target_asks_osv_and_records_advisories(self):
         def young(url):
             return {"urls": [{"upload_time_iso_8601": YOUNG if "/2.0.0/" in url else OLD}]}

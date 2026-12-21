@@ -122,6 +122,22 @@ class UvHelpers(unittest.TestCase):
                 "24h",
             ],
         )
+        moved = uv.upgrade_command(
+            {"requirements": [{"name": "alpha"}, {"name": "beta", "specifier": "==1.0.0"}]},
+            {},
+            "alpha",
+            "alpha==2.0.0",
+            "/pins.txt",
+            None,
+            "24h",
+            {"beta": "beta==1.1.0"},
+        )
+        self.assertEqual(
+            moved[:6], ["uv", "tool", "install", "--force", "alpha==2.0.0", "beta==1.1.0"]
+        )
+        self.assertTrue(uv.exact_pin("==1.2.3"))
+        self.assertFalse(uv.exact_pin("<2"))
+        self.assertFalse(uv.exact_pin(None))
         compile_cmd = uv.compile_command(
             "r.in", "p.txt", ["alpha", "beta"], "/usr/bin/python3", {}, "24h"
         )

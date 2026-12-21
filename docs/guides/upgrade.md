@@ -168,6 +168,8 @@ Taps are not upgraded and not a plan target: `toolchain reconcile` lists a decla
 ## Pins and holds
 
 A version kept back is declared with its reason as `hold` on its entry in `catalog/tools.toml`, and `toolchain census` reports it with that reason, beside the pins Homebrew and the uv receipts hold. npm itself is the npm channel's runtime and moves with whatever installs it.
+
+A `hold` is also a gate: `toolchain apply` refuses a batch that moves a held entry. When the owner asks to move one, a Change lifts its `hold` first; after the apply, a Change sets the entry's `spec` and `with` to the installed versions and restores the `hold`.
 The table below keeps how each kind of pin is moved.
 
 | Item                                         | Rule                                                                                                                                                                                                                                                                                                                                                                                                                    |

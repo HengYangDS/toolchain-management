@@ -8,6 +8,7 @@ from pathlib import Path
 from toolchain_management.channels import candidate, catalog_holds, compare, published_or_note
 from toolchain_management.process import DEFAULT_TIMEOUT, Fetcher, Runner, checked
 from toolchain_management.requirements import (
+    SPEC,
     expand_file_urls,
     file_url,
     normalize_name,
@@ -255,12 +256,17 @@ def upgrade_command(
     constraints: str,
     overrides: str | None,
     window: str,
+    moved: dict[str, str] | None = None,
 ) -> list[str]:
     """The install that moves one tool: its requirement pinned to the target, every other
-    requirement unchanged, the resolved closure passed as constraints."""
+    requirement unchanged unless `moved` pins it to a new version, the resolved closure passed
+    as constraints."""
     key = normalize_name(name)
+    moved = moved or {}
     requirements = [
-        main if normalize_name(item.get("name", "")) == key else requirement_text(item)
+        main
+        if normalize_name(item.get("name", "")) == key
+        else moved.get(normalize_name(item.get("name", "")), requirement_text(item))
         for item in tool.get("requirements", [])
     ]
     cmd = ["uv", "tool", "install", "--force", *requirements, "--constraints", constraints]
@@ -298,6 +304,11 @@ def parse_pins(text: str) -> list[str]:
         if stripped:
             pins.append(stripped)
     return sorted(pins)
+
+
+def exact_pin(specifier: object) -> bool:
+    """Whether a receipt specifier pins one exact version."""
+    return isinstance(specifier, str) and bool(SPEC.match(specifier))
 
 
 def main_requirement(name: str, entry: dict | None, target: str | None) -> str:

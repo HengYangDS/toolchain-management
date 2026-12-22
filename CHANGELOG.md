@@ -50,6 +50,9 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- A uv upgrade records its catalog follow-up: when the catalog's declared requirement or
+  `with` list differs from the receipt the upgrade will write (including an entry with no
+  `spec`), the action carries the `spec` and `with` to set and `apply` prints it.
 - The upgrade guide's Hindsight checks name the D-42 bound that an upgrade drops and who
   re-applies it, and the C-33 commands point at `~/projects/memory-ops/hindsight`.
 - A uv install names one package and passes every further receipt requirement with

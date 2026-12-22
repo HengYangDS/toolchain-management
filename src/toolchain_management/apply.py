@@ -369,10 +369,16 @@ def report(result: dict) -> str:
         where = check.get("url") or ", ".join(check.get("paths", []))
         lines.append(f"  check {'ok' if check['ok'] else 'FAILED'} {where}: {check['detail']}")
     for item in result.get("catalog_followup", []):
-        lines.append(
-            f"  catalog follow-up: set {item['key']} version = {item['version']!r} "
-            f"in {item['file']}"
-        )
+        if "version" in item:
+            lines.append(
+                f"  catalog follow-up: set {item['key']} version = {item['version']!r} "
+                f"in {item['file']}"
+            )
+        else:
+            lines.append(
+                f"  catalog follow-up: set {item['key']} spec = {item['spec']!r}, with = "
+                f"{item['with']!r} in {item['file']}"
+            )
     if result.get("checks") and any(not c["ok"] for c in result["checks"]):
         lines.append(
             "A check failed after the actions ran. Apply never rolls back by itself; "

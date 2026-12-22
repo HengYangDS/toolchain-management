@@ -28,3 +28,11 @@ own rules.
 - Tests use fake runners and invented fixtures; none calls the host's package managers or the
   network.
 - Run `mise run check` before committing.
+- Write a clock time only after running `date`; an event's time comes from `git log`, a file's
+  mtime or a tool's reading, never from memory.
+- A waiting or to-do item in a reply or record comes from the readings of the same turn
+  (`mise outdated`, `toolchain census`, `brew outdated`, `git status`); never repeat an earlier
+  list.
+- A proof of an archived head and `ethos land --closeout` pass `--change <name>`, and
+  `ethos publish` takes `ETHOS_CHANGE=<name>` in the environment; two valid proofs on one head
+  with different commitments block with `stale_binding`.

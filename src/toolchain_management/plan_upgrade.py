@@ -206,7 +206,7 @@ def _plan_uv(
                 f"not {key}=={target}"
             )
         closure = [
-            {"name": n, "from": _version(mapping.get(n)), "to": _version(new_map.get(n))}
+            {"name": n, "from": uv.version(mapping.get(n)), "to": uv.version(new_map.get(n))}
             for n in sorted(set(mapping) | set(new_map))
             if mapping.get(n) != new_map.get(n)
         ]
@@ -224,6 +224,9 @@ def _plan_uv(
                 moved_pins[name] = uv.main_requirement(
                     requirements[i]["name"], requirements[i], version
                 )
+        followup = uv.catalog_followup(
+            entry, installed_name, main, target, requirements, main_at, moved_pins, env.catalog.root
+        )
         command = uv.upgrade_command(
             tool,
             options,
@@ -261,15 +264,10 @@ def _plan_uv(
                 },
                 "state": {"installed": installed},
             },
+            "catalog_followup": followup,
             "notes": _notes(publish_note, advisory_note, extra),
         }
         actions.append(action)
-
-
-def _version(line: str | None) -> str | None:
-    if line is None:
-        return None
-    return line.split("==", 1)[1] if "==" in line else line
 
 
 def _plan_npm(env: Env, names: list[str] | None, observations: dict, actions: list[dict]) -> None:

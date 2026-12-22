@@ -147,6 +147,25 @@ class UvPlan(unittest.TestCase):
         self.assertIn("alpha[mcp]==2.0.0", command)
         self.assertEqual(command[command.index("--with") + 1], "beta==1.1.0")
         self.assertNotIn("beta==1.0.0", command)
+        self.assertEqual(
+            action["catalog_followup"],
+            {
+                "file": "catalog/tools.toml",
+                "key": "uv:alpha",
+                "spec": "==2.0.0",
+                "with": ["beta==1.1.0"],
+            },
+        )
+
+    def test_catalog_followup_is_none_when_the_catalog_already_matches(self):
+        env = env_for(
+            self.root,
+            {"uv": [{"name": "alpha", "extras": ["mcp"], "spec": "==2.0.0"}]},
+            replies=self.replies,
+            writes=self.writes,
+        )
+        built = plan.build(env, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
+        self.assertIsNone(built["actions"][0]["catalog_followup"])
 
     def test_young_target_asks_osv_and_records_advisories(self):
         def young(url):

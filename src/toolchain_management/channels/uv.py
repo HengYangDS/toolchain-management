@@ -343,6 +343,46 @@ def parse_pins(text: str) -> list[str]:
     return sorted(pins)
 
 
+def version(line: str | None) -> str | None:
+    """The version of a pin line `name==version`, or the line when it holds no `==`."""
+    if line is None:
+        return None
+    return line.split("==", 1)[1] if "==" in line else line
+
+
+def catalog_followup(
+    entry: dict,
+    name: str,
+    main: str,
+    target: str,
+    requirements: list[dict],
+    main_at: int,
+    moved_pins: dict[str, str],
+    base: Path,
+) -> dict | None:
+    """The catalog `spec` and `with` to set when the catalog differs from the receipt an upgrade
+    will write; None when the catalog already matches."""
+    declared_main = requirement_text(
+        {"name": name, "extras": entry.get("extras"), "specifier": entry.get("spec")}
+    )
+    declared_with = sorted(
+        normalize_requirement(expand_file_urls(item, base)) for item in entry.get("with", [])
+    )
+    after_with = sorted(
+        moved_pins.get(normalize_name(r.get("name", "")), requirement_text(r))
+        for i, r in enumerate(requirements)
+        if i != main_at
+    )
+    if declared_main == main and declared_with == after_with:
+        return None
+    return {
+        "file": "catalog/tools.toml",
+        "key": f"uv:{name}",
+        "spec": f"=={target}",
+        "with": after_with,
+    }
+
+
 def exact_pin(specifier: object) -> bool:
     """Whether a receipt specifier pins one exact version."""
     return isinstance(specifier, str) and bool(SPEC.match(specifier))

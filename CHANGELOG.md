@@ -50,6 +50,8 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- The upgrade guide's Hindsight checks name the D-42 bound that an upgrade drops and who
+  re-applies it, and the C-33 commands point at `~/projects/memory-ops/hindsight`.
 - A uv install names one package and passes every further receipt requirement with
   `--with`, the tool's own requirement first, so a receipt holding `with` packages
   installs and replays.

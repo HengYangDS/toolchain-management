@@ -50,6 +50,10 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- A uv plan holds a tool when the installed version's upload time cannot be read, moves only
+  named `--package`s when the release-age window holds the tool, takes the catalog follow-up's
+  `spec` from the receipt's own main requirement when only packages move, and fails when a
+  carried package has no exact pin in the compile output.
 - A uv upgrade records its catalog follow-up: when the catalog's declared requirement or
   `with` list differs from the receipt the upgrade will write (including an entry with no
   `spec`), the action carries the `spec` and `with` to set and `apply` prints it.

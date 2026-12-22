@@ -375,8 +375,9 @@ def report(result: dict) -> str:
                 f"in {item['file']}"
             )
         else:
+            spec = "none" if item["spec"] is None else repr(item["spec"])
             lines.append(
-                f"  catalog follow-up: set {item['key']} spec = {item['spec']!r}, with = "
+                f"  catalog follow-up: set {item['key']} spec = {spec}, with = "
                 f"{item['with']!r} in {item['file']}"
             )
     if result.get("checks") and any(not c["ok"] for c in result["checks"]):

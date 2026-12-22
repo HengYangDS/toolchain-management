@@ -429,6 +429,33 @@ class Verify(unittest.TestCase):
             list(applying.snapshot([str(listed)]).values()), [hashlib.sha256(b"x").hexdigest()]
         )
 
+    def test_report_prints_the_uv_catalog_follow_up(self):
+        result = {
+            "status": "ok",
+            "id": "r9",
+            "receipt_dir": "/tmp/r9",
+            "actions": [],
+            "checks": [],
+            "catalog_followup": [
+                {
+                    "file": "catalog/tools.toml",
+                    "key": "uv:alpha",
+                    "spec": "==2.0.0",
+                    "with": ["beta==1.1.0"],
+                },
+                {"file": "catalog/tools.toml", "key": "uv:beta", "spec": None, "with": []},
+            ],
+        }
+        text = applying.report(result)
+        self.assertIn(
+            "catalog follow-up: set uv:alpha spec = '==2.0.0', with = ['beta==1.1.0'] "
+            "in catalog/tools.toml",
+            text,
+        )
+        self.assertIn(
+            "catalog follow-up: set uv:beta spec = none, with = [] in catalog/tools.toml", text
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

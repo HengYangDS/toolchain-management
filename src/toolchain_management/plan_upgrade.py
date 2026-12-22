@@ -7,7 +7,7 @@ from pathlib import Path
 
 from toolchain_management import advisories
 from toolchain_management.channels import go, mise, npm, pnpm, uv
-from toolchain_management.plan import COMPILE_TIMEOUT, SUPPORTED, Env, PlanError, parse_target, sha
+from toolchain_management.plan import SUPPORTED, Env, PlanError, parse_target, sha
 from toolchain_management.process import Fetcher
 from toolchain_management.requirements import normalize_name, requirement_text
 
@@ -128,83 +128,73 @@ def _plan_uv(
         python = uv.tool_python(folder, installed_name)
         frozen = uv.freeze(env.run, python)
         mapping = uv.pins_map(frozen)
-        moving = [key] if moved else []
-        moving += [
+        moves_with = [
             normalize_name(p) for p in entry.get("moves_with", []) if normalize_name(p) in mapping
         ]
+        named = []
         for package in packages:
             pkg = normalize_name(package)
             if pkg not in mapping:
                 raise PlanError(f"uv:{raw} has no package {package} in its environment")
-            if pkg not in moving:
-                moving.append(pkg)
+            if pkg not in named:
+                named.append(pkg)
         requirements = tool.get("requirements", [])
         main_at = next(
             (i for i, r in enumerate(requirements) if normalize_name(r.get("name", "")) == key), 0
         )
-        texts = [requirement_text(r) for r in requirements]
-        main = texts[main_at]
-        if moved:
-            # Unpinned, so uv resolves the newest version the release-age window allows.
-            texts[main_at] = uv.main_requirement(installed_name, entry, None)
-        carried = [
-            i
-            for i, r in enumerate(requirements)
-            if i != main_at
-            and normalize_name(r.get("name", "")) in moving
-            and uv.exact_pin(r.get("specifier"))
-        ]
-        for i in carried:
-            # -P only relaxes pins from the previous output; an exact input pin must go too.
-            texts[i] = uv.main_requirement(requirements[i]["name"], requirements[i], None)
-        work.mkdir(parents=True, exist_ok=True)
-        req_in = work / f"uv-{installed_name}-requirements.in"
-        pins_out = work / f"uv-{installed_name}-pins.txt"
-        overrides_out = work / f"uv-{installed_name}-overrides.txt"
-        req_in.write_text("\n".join(texts) + "\n", encoding="utf-8")
-        pins_out.write_text("\n".join(frozen) + "\n", encoding="utf-8")
-        overrides = tool.get("overrides")
-        if overrides:
-            overrides_out.write_text(
-                "\n".join(uv.constraint_lines(overrides)) + "\n", encoding="utf-8"
+        hold = False
+        while True:
+            moving = ([key] if moved else []) + (moves_with if moved else []) + named
+            texts = [requirement_text(r) for r in requirements]
+            main = texts[main_at]
+            if moved:
+                # Unpinned, so uv resolves the newest version the release-age window allows.
+                texts[main_at] = uv.main_requirement(installed_name, entry, None)
+            carried = [
+                i
+                for i, r in enumerate(requirements)
+                if i != main_at
+                and normalize_name(r.get("name", "")) in moving
+                and uv.exact_pin(r.get("specifier"))
+            ]
+            for i in carried:
+                # -P only relaxes pins from the previous output; an exact input pin must go too.
+                texts[i] = uv.main_requirement(requirements[i]["name"], requirements[i], None)
+            pins, new_map, pins_file, overrides_file = uv.resolve_pins(
+                env.run, work, installed_name, tool, texts, moving, python, frozen, window
             )
-        compile_cmd = uv.compile_command(
-            str(req_in),
-            str(pins_out),
-            moving,
-            python,
-            options,
-            window,
-            str(overrides_out) if overrides else None,
-        )
-        code, out, err = env.run(compile_cmd, COMPILE_TIMEOUT, None)
-        if code:
-            raise PlanError(
-                f"uv pip compile for {installed_name} failed: {err.strip() or out.strip() or code}"
-            )
-        pins = uv.parse_pins(pins_out.read_text(encoding="utf-8"))
-        new_map = uv.pins_map(pins)
-        if moved:
+            if not moved:
+                if new_map.get(key) != f"{key}=={target}":
+                    raise PlanError(
+                        f"uv pip compile for {installed_name} resolved {new_map.get(key)}, "
+                        f"not {key}=={target}"
+                    )
+                break
             resolved = new_map.get(key, "")
             if not resolved.startswith(f"{key}=="):
                 raise PlanError(
                     f"uv pip compile for {installed_name} resolved {resolved or 'nothing'}, "
                     f"not {key}==<version>"
                 )
-            target = resolved.split("==", 1)[1]
-            if target == installed:
-                continue
-            installed_published, _ = _publish(
-                uv.pypi_upload_time, env.fetch, installed_name, installed
-            )
-            if _age_ok(installed_published, env.now, env.age_hours) is False:
-                continue
-            main = uv.main_requirement(installed_name, entry, target)
-        elif new_map.get(key) != f"{key}=={target}":
-            raise PlanError(
-                f"uv pip compile for {installed_name} resolved {new_map.get(key)}, "
-                f"not {key}=={target}"
-            )
+            version = resolved.split("==", 1)[1]
+            if version != installed:
+                installed_published, _ = _publish(
+                    uv.pypi_upload_time, env.fetch, installed_name, installed
+                )
+                if _age_ok(installed_published, env.now, env.age_hours) is not True:
+                    hold = True
+                    break
+                target = version
+                main = uv.main_requirement(installed_name, entry, target)
+                break
+            if not named:
+                hold = True
+                break
+            # The window holds the tool: compile again from the receipt's own main requirement.
+            moved = False
+            target = installed
+        if hold:
+            continue
         closure = [
             {"name": n, "from": uv.version(mapping.get(n)), "to": uv.version(new_map.get(n))}
             for n in sorted(set(mapping) | set(new_map))
@@ -219,11 +209,14 @@ def _plan_uv(
         for i in carried:
             name = normalize_name(requirements[i]["name"])
             resolved = new_map.get(name, "")
-            if resolved.startswith(f"{name}=="):
-                version = resolved.split("==", 1)[1]
-                moved_pins[name] = uv.main_requirement(
-                    requirements[i]["name"], requirements[i], version
+            if not resolved.startswith(f"{name}=="):
+                raise PlanError(
+                    f"uv pip compile for {installed_name} resolved {resolved or 'nothing'}, "
+                    f"not {name}==<version>"
                 )
+            moved_pins[name] = uv.main_requirement(
+                requirements[i]["name"], requirements[i], resolved.split("==", 1)[1]
+            )
         followup = uv.catalog_followup(
             entry, installed_name, main, target, requirements, main_at, moved_pins, env.catalog.root
         )
@@ -232,8 +225,8 @@ def _plan_uv(
             options,
             installed_name,
             main,
-            str(pins_out),
-            str(overrides_out) if overrides else None,
+            pins_file,
+            overrides_file,
             window,
             moved_pins,
         )

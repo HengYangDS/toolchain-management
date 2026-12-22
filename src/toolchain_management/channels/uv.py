@@ -6,6 +6,7 @@ import tomllib
 from pathlib import Path
 
 from toolchain_management.channels import candidate, catalog_holds, compare, published_or_note
+from toolchain_management.plan import COMPILE_TIMEOUT, PlanError
 from toolchain_management.process import DEFAULT_TIMEOUT, Fetcher, Runner, checked
 from toolchain_management.requirements import (
     SPEC,
@@ -333,6 +334,45 @@ def compile_command(
     return cmd + option_flags(options, replace_newer=window)
 
 
+def resolve_pins(
+    run: Runner,
+    work: Path,
+    name: str,
+    tool: dict,
+    texts: list[str],
+    moving: list[str],
+    python: str,
+    frozen: list[str],
+    window: str,
+) -> tuple[list[str], dict[str, str], str, str | None]:
+    """Run `uv pip compile` on `texts` from the frozen pins, letting only `moving` change;
+    returns the resolved pins, their map, the constraints file and the overrides file."""
+    options = tool.get("options", {})
+    overrides = tool.get("overrides")
+    work.mkdir(parents=True, exist_ok=True)
+    req_in = work / f"uv-{name}-requirements.in"
+    pins_out = work / f"uv-{name}-pins.txt"
+    overrides_out = work / f"uv-{name}-overrides.txt"
+    req_in.write_text("\n".join(texts) + "\n", encoding="utf-8")
+    pins_out.write_text("\n".join(frozen) + "\n", encoding="utf-8")
+    if overrides:
+        overrides_out.write_text("\n".join(constraint_lines(overrides)) + "\n", encoding="utf-8")
+    cmd = compile_command(
+        str(req_in),
+        str(pins_out),
+        moving,
+        python,
+        options,
+        window,
+        str(overrides_out) if overrides else None,
+    )
+    code, out, err = run(cmd, COMPILE_TIMEOUT, None)
+    if code:
+        raise PlanError(f"uv pip compile for {name} failed: {err.strip() or out.strip() or code}")
+    pins = parse_pins(pins_out.read_text(encoding="utf-8"))
+    return pins, pins_map(pins), str(pins_out), str(overrides_out) if overrides else None
+
+
 def parse_pins(text: str) -> list[str]:
     """The requirement lines of a `uv pip compile` output, without its annotations."""
     pins = []
@@ -375,10 +415,11 @@ def catalog_followup(
     )
     if declared_main == main and declared_with == after_with:
         return None
+    rest = main[len(normalize_name(name)) :].split("]", 1)[-1].strip()
     return {
         "file": "catalog/tools.toml",
         "key": f"uv:{name}",
-        "spec": f"=={target}",
+        "spec": rest if rest[:1] in ("<", ">", "=", "!", "~") else None,
         "with": after_with,
     }
 

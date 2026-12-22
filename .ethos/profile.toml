@@ -36,3 +36,8 @@ dimensions = ["behavior", "coverage"]
 evidence_class = "proof"
 trust_bearing = true
 timeout_seconds = 600
+
+# R-65 Screen Surface: the one module that writes the command's screen streams. Every other
+# module returns data; a new writer joins this list.
+[screen]
+modules = ["src/toolchain_management/cli.py"]

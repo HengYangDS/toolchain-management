@@ -429,7 +429,7 @@ uv = [
   { name = "diff-cover", spec = "==12.0.0" },
   { name = "files-to-prompt" },
   { name = "glmocr", extras = ["layout"] },
-  { name = "graphifyy", extras = ["mcp", "sql"] },
+  { name = "graphifyy", extras = ["mcp", "sql"], spec = "==0.9.132" },
   { name = "hindsight-embed", spec = "==1.3.3", with = ["hindsight-api==1.3.3"], moves_with = ["hindsight-api"], hold = "pinned on the owner's decision; moves only when the owner asks, with hindsight-api" },
   { name = "inspect-ai", spec = "==0.3.298", with = ["brotli==1.2.1", "gepa==0.1.4", "openai==3.58.0"] },
   { name = "laya-apple", extras = ["serve"], spec = "==1.7.0" },

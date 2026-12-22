@@ -422,7 +422,7 @@ uv = [
   { name = "arize-phoenix", spec = "==23.0.0" },
   { name = "bilibili-cli" },
   { name = "browser-use", spec = "==1.0.12" },
-  { name = "cisco-ai-skill-scanner", spec = "==2.3.3" },
+  { name = "cisco-ai-skill-scanner", spec = "==2.3.4" },
   { name = "cli-anything-blender", spec = "==1.0.0" },
   { name = "cli-anything-hub", spec = "==0.4.1" },
   { name = "code-review-graph", spec = "==2.4.0.1" },

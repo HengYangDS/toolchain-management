@@ -340,8 +340,8 @@ whose command prints such bytes still reads the host instead of raising.
 `toolchain plan upgrade` SHALL resolve each uv tool it plans to move with the tool's requirement
 unpinned (extras kept) under `--exclude-newer` at the release age, and SHALL take the resolved
 version as the action's target. When the resolved version is the installed one, or the installed
-version's PyPI upload time is within the window, the plan SHALL hold no action for that tool
-instead of failing or moving it back.
+version's PyPI upload time is within the window or cannot be read, the plan SHALL hold the tool
+at its installed version instead of moving it back.
 
 #### Scenario: The newest version is younger than the release age
 
@@ -364,12 +364,19 @@ instead of failing or moving it back.
   resolves an older version
 - **THEN** the plan holds no action for that tool
 
+#### Scenario: The installed version's upload time cannot be read
+
+- **WHEN** PyPI does not answer for the installed version and the compile resolves an older
+  version
+- **THEN** the plan holds no action for that tool
+
 ### Requirement: A uv move carries its named packages past an exact receipt pin
 
 When `toolchain plan upgrade` moves a uv tool or names packages with `moves_with` or
 `--package`, the compile input SHALL replace an exact `==` pin on each named package with its
-unpinned requirement (extras kept), and the install command SHALL pin that package to the
-version the compile resolved.
+unpinned requirement (extras kept), the install command SHALL pin that package to the version
+the compile resolved, and a carried package without a `name==<version>` line in the compile
+output SHALL fail the plan with a PlanError.
 
 #### Scenario: A with-package pinned in the receipt moves with the tool
 
@@ -383,6 +390,11 @@ version the compile resolved.
 - **WHEN** the receipt requirement for a named package is a range such as `<2` rather than an
   exact pin
 - **THEN** the compile input and the install command keep the requirement as written
+
+#### Scenario: The compile output lacks a carried package's pin
+
+- **WHEN** the compile output names a carried package without an exact `name==<version>` line
+- **THEN** the plan fails with a PlanError naming that package
 
 ### Requirement: A uv install names one package and passes extra requirements with --with
 
@@ -405,11 +417,10 @@ hindsight-api==1.3.3 ...` and uv accepts it
 
 ### Requirement: A uv upgrade records the catalog follow-up it leaves
 
-A uv upgrade action SHALL carry a `catalog_followup` naming the `spec` (`==<target>`) and the
-`with` list the receipt will hold after the install, when the catalog's declared requirement or
-`with` list differs from them; when the catalog already declares the same requirement and
-`with` list, `catalog_followup` SHALL be null. `toolchain apply` SHALL print the follow-up and
-SHALL NOT write the catalog.
+A uv upgrade action SHALL carry a `catalog_followup` naming the `spec` and the `with` list the
+receipt will hold after the install when the catalog's declared requirement or `with` list
+differs; `spec` is the main requirement's specifier: `==<target>` when the tool moved, the
+receipt's own when only named packages moved, null when it has none.
 
 #### Scenario: A uv entry with no spec gains a pinned receipt
 
@@ -420,6 +431,24 @@ SHALL NOT write the catalog.
 
 #### Scenario: The catalog already matches the receipt
 
-- **WHEN** the catalog declares `spec = "==2.0.0"` and the plan moves the tool to 2.0.0 with
-  the same `with` list
+- **WHEN** the catalog declares the same requirement and `with` list as the receipt
 - **THEN** the action's `catalog_followup` is null
+
+#### Scenario: Only named packages move
+
+- **WHEN** the receipt's main requirement is `alpha[mcp]<2` and the plan moves only the named
+  package `beta`
+- **THEN** the action's `catalog_followup` has `spec = "<2"` and the report prints it
+
+### Requirement: A uv compile that holds the tool still moves named packages
+
+When the compile resolves the tool to its installed version and the request names `--package`s,
+the plan SHALL compile again from the receipt's own requirements with only the named packages
+moving, and the action SHALL hold the tool at its installed version.
+
+#### Scenario: The tool waits for the window while a package is named
+
+- **WHEN** `toolchain plan upgrade uv:alpha --package beta` runs and the compile resolves
+  `alpha` to its installed version but `beta` to a newer allowed version
+- **THEN** the action moves only `beta`, its install command keeps the receipt's own `alpha`
+  requirement and requires `beta==<resolved>`, and the tool's version is unchanged

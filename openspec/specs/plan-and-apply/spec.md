@@ -280,8 +280,8 @@ receipt's previous version with `go install` and verifies the recorded version.
 `toolchain plan upgrade` SHALL accept `mas:<name>` targets and, with no target, plan every
 outdated declared App Store app from the installed version to the new version the mas
 outdated list reports. The plan SHALL be refused while Spotlight indexing is disabled or
-unreadable, for an undeclared or uninstalled app, and it SHALL note that no rollback is
-offered.
+unreadable, for an undeclared or uninstalled app, and for an app whose path mas does not name,
+and it SHALL note that no rollback is offered.
 
 #### Scenario: An App Store app is outdated
 
@@ -300,27 +300,10 @@ offered.
 - **WHEN** the mas outdated list does not name the declared app
 - **THEN** the plan holds no action for it
 
-### Requirement: mas apply verifies the installed version and refuses a rollback
+#### Scenario: mas names no path for an outdated app
 
-After a mas action's commands succeed, apply SHALL verify the installed version from the mas
-app list and record `verify_failed` on a mismatch. `toolchain plan rollback` SHALL refuse a
-receipt holding a mas action, because the App Store keeps no previous version, and a failed
-action's report SHALL say no rollback is offered.
-
-#### Scenario: A mas upgrade is verified
-
-- **WHEN** `mas upgrade <id>` succeeded and the app list reports the new version
-- **THEN** the action is recorded `ok`
-
-#### Scenario: The app list still reports the old version
-
-- **WHEN** the app list reports a version other than the new version
-- **THEN** the action is recorded `verify_failed` and apply exits 1
-
-#### Scenario: A mas receipt is rolled back
-
-- **WHEN** `toolchain plan rollback` names a receipt whose mas action ran
-- **THEN** the plan is refused naming the absence of a rollback
+- **WHEN** the installed list holds the outdated app without a path
+- **THEN** the plan is refused and names the missing path
 
 ### Requirement: Command output is read with replacement for invalid UTF-8 bytes
 
@@ -452,3 +435,30 @@ moving, and the action SHALL hold the tool at its installed version.
   `alpha` to its installed version but `beta` to a newer allowed version
 - **THEN** the action moves only `beta`, its install command keeps the receipt's own `alpha`
   requirement and requires `beta==<resolved>`, and the tool's version is unchanged
+
+### Requirement: mas apply verifies the app bundle's version and refuses a rollback
+
+After a mas action's commands succeed, apply SHALL verify the version in the `Info.plist` of the
+app bundle the plan recorded, and record `verify_failed` on a mismatch or an unreadable bundle.
+`toolchain plan rollback` SHALL refuse a receipt holding a mas action, because the App Store keeps
+no previous version, and a failed action's report SHALL say no rollback is offered.
+
+#### Scenario: A mas upgrade is verified
+
+- **WHEN** `mas upgrade <id>` succeeded and the bundle holds the new version
+- **THEN** the action is recorded `ok`, also while the mas app list omits the app
+
+#### Scenario: The bundle still holds the old version
+
+- **WHEN** the bundle holds a version other than the new version
+- **THEN** the action is recorded `verify_failed` and apply exits 1
+
+#### Scenario: The bundle cannot be read
+
+- **WHEN** the bundle's `Info.plist` is missing or malformed
+- **THEN** the action is recorded `verify_failed` and the receipt is closed
+
+#### Scenario: A mas receipt is rolled back
+
+- **WHEN** `toolchain plan rollback` names a receipt whose mas action ran
+- **THEN** the plan is refused naming the absence of a rollback

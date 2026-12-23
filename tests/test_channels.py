@@ -32,6 +32,7 @@ class MovesBack(unittest.TestCase):
             ("1.0rc1", "1.0", False),
             ("1.0", "1", False),
             ("nightly", "1.0", False),
+            ("2024.1", "1!1.0", False),
         ):
             with self.subTest(installed=installed, target=target):
                 self.assertEqual(moves_back(installed, target), back)

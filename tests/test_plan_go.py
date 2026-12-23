@@ -57,8 +57,7 @@ class GoChannel(unittest.TestCase):
         return env, posts
 
     def test_an_older_latest_plans_nothing(self):
-        result = self.go_env(latest="v0.0.3")
-        env = result[0] if isinstance(result, tuple) else result
+        env, _ = self.go_env(latest="v0.0.3")
         request = {"kind": "upgrade", "targets": [f"go:{self.NAME}"], "packages": []}
         self.assertEqual(plan.build(env, request)["actions"], [])
 

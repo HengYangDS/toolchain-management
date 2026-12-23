@@ -39,7 +39,8 @@ def is_major(installed: str | None, latest: str | None) -> bool | None:
     return old[0] == "0" and len(old) > 1 and len(new) > 1 and old[1] != new[1]
 
 
-RELEASE = re.compile(r"v?(\d+(?:\.\d+)*)(?:\.post(\d+))?")
+# A PEP 440 epoch (1!2.0) restarts the numbering, so such a version is not compared.
+RELEASE = re.compile(r"(?!\d+!)v?(\d+(?:\.\d+)*)(?:\.post(\d+))?")
 
 
 def _release(version: str) -> tuple[list[int], int] | None:

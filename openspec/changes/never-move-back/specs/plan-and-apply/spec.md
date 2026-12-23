@@ -45,7 +45,7 @@ it back.
 #### Scenario: The installed version is younger than the release age
 
 - **WHEN** the installed version's PyPI upload time is within the window and the compile
-  resolves an older version
+  resolves an older release
 - **THEN** the plan holds no action for that tool
 
 #### Scenario: The installed version's upload time cannot be read
@@ -53,3 +53,35 @@ it back.
 - **WHEN** PyPI does not answer for the installed version and the compile resolves an older
   version
 - **THEN** the plan holds no action for that tool
+
+### Requirement: A uv compile that holds the tool still moves named packages
+
+When the plan holds a tool at its installed version, for whichever reason, and the request names
+`--package`s, the plan SHALL compile again from the receipt's own requirements with only the named
+packages moving, and the action SHALL hold the tool at its installed version. The plan SHALL fail,
+naming why the tool is held, when that compile would move the tool, and SHALL hold no action when
+it changes no package.
+
+#### Scenario: The tool waits for the window while a package is named
+
+- **WHEN** `toolchain plan upgrade uv:alpha --package beta` runs and the compile resolves
+  `alpha` to its installed version but `beta` to a newer allowed version
+- **THEN** the action moves only `beta`, its install command keeps the receipt's own `alpha`
+  requirement and requires `beta==<resolved>`, and the tool's version is unchanged
+
+#### Scenario: The named package has nothing newer past the release age
+
+- **WHEN** the window holds both `alpha` and the named package `beta`
+- **THEN** the plan holds no action, so `alpha` is not reinstalled, and the report names it as held
+
+#### Scenario: The installed tool is younger than the release age while a package is named
+
+- **WHEN** the installed `alpha` is inside the window, so the compile resolves an older `alpha`, and
+  `beta` is named
+- **THEN** the plan fails and names the hold
+
+#### Scenario: The installed upload time is unread while a package is named
+
+- **WHEN** PyPI does not answer for the installed `alpha`, uv resolves nothing newer for it and `beta`
+  has a newer allowed version
+- **THEN** the action moves only `beta`

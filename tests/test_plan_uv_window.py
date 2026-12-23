@@ -13,7 +13,7 @@ from toolchain_management import plan
 
 class UvWindow(UvCase):
     def test_a_withdrawn_installed_release_moves_forward_only(self):
-        """PyPI answers for no release, and the installed one is old enough or not: unknown."""
+        """PyPI answers for no release; uv selects an older or a newer one."""
         for version, targets in (("0.9.0", []), ("2.0.0", ["2.0.0"])):
             with self.subTest(version=version):
                 env = env_for(
@@ -25,18 +25,6 @@ class UvWindow(UvCase):
                 )
                 request = {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []}
                 self.assertEqual([a["to"] for a in plan.build(env, request)["actions"]], targets)
-
-    def test_an_old_installed_release_is_not_moved_back(self):
-        """A yanked or pre-release install: old enough, but uv selects only an older release."""
-        env = env_for(
-            self.root,
-            {"uv": [{"name": "alpha"}]},
-            replies=self.replies,
-            writes=self.compile_pins("0.9.0"),
-            fetch=self.fetch_age(1000),
-        )
-        built = plan.build(env, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
-        self.assertEqual(built["actions"], [])
 
     def test_named_packages_move_when_the_window_holds_the_tool(self):
         self.receipt.write_text(
@@ -119,7 +107,7 @@ class UvWindow(UvCase):
                 self.assertEqual(built["actions"], [])
                 self.assertIn("; uv resolves nothing newer for the named", plan.report(built))
 
-    def test_a_named_package_moves_while_the_installed_upload_time_is_unread(self):
+    def test_a_named_package_moves_while_uv_selects_only_an_older_tool(self):
         built = self.plan_named(["0.9.0", "1.0.0"], beta="1.1.0", age=None)
         (action,) = built["actions"]
         self.assertEqual((action["from"], action["to"]), ("1.0.0", "1.0.0"))

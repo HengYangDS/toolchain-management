@@ -50,8 +50,9 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
-- An upgrade plan never moves a tool to an older release. npm's own release age could make its latest
-  older than a young installed global, and a yanked or pre-release uv tool could be planned back.
+- An npm, uv, pnpm, mise or Go upgrade plan holds no action whose target has an older release number.
+  npm's own release age could make its latest older than a young installed global, and a yanked uv
+  tool could be planned back.
 - The npm census lists the newest release with its age, whatever `min-release-age` npm is configured
   with.
 - The memory gate compares swap used with the declared limit alone. It also applied 80% of the swap
@@ -74,7 +75,7 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 - Any error while verifying an action is recorded as a failed verification, so the receipt is
   closed instead of staying at `running`.
 - A receipt's `started_at` for a command is the time the command started, not the time it ended.
-- A uv plan holds a tool when the installed version's upload time cannot be read, moves only
+- A uv plan moves only
   named `--package`s when the release-age window holds the tool, takes the catalog follow-up's
   `spec` from the receipt's own main requirement when only packages move, and fails when a
   carried package has no exact pin in the compile output.

@@ -23,7 +23,7 @@
 ## 4. Verification
 
 - [x] 4.1 Run `mise run check`; done when the suite, OpenSpec validation and Prettier pass.
-- [ ] 4.2 Have a reviewer who has not seen the Change review the whole diff; done when each finding
+- [x] 4.2 Have a reviewer who has not seen the Change review the whole diff; done when each finding
       is answered in code or in the design.
 
 ## Workflow follow-up

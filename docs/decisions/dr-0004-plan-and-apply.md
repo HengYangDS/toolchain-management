@@ -28,10 +28,11 @@ that replaying a receipt without its options loses the receipt's index and link 
 - The plan digest is the SHA-256 of the canonical JSON of the request, the two catalog file
   hashes, the observations and the actions; time and gate results stay out, and the age is judged
   at apply time, so a plan does not go stale when a release crosses the age. The observations of an
-  upgrade hold only what its commands rest on, such as the executable and prefix, so a change to
-  software the plan does not move leaves it valid (Change `plan-scope`, 2026-12-23, after three
-  confirmed plans were refused for unrelated changes). Why a uv tool was held is reported and
-  stays out of the digest.
+  upgrade hold only what its commands rest on, such as the executable and prefix, so another version
+  of a tool, global, app or cask the plan does not move leaves it valid (Change `plan-scope`,
+  2026-12-23, after `apply` refused three confirmed plans). The names of outdated formulae stay for
+  a formula action, because `brew upgrade` moves outdated dependents too. Why a uv tool was held is
+  reported and stays out of the digest.
 - Apply re-plans the same request and refuses a stale plan before any gate or action.
   Acknowledgements are named on the command line with `--ack` and one of `in-use`, `proof-bound`,
   `coordinate` or `age`; the age acknowledgement also needs the owner's words

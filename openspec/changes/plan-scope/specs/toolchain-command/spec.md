@@ -16,3 +16,9 @@ PyPI upload time, and an npm one the registry time, of the newest version.
 
 - **WHEN** Homebrew's metadata offers 2.100.31 and the tap has since taken 2.100.33
 - **THEN** the publish time is the time 2.100.31 reached the tap
+
+#### Scenario: The file changed again without a new version
+
+- **WHEN** a formula's bottle was rebuilt after its version reached the tap
+- **THEN** the publish time is the time of the rebuild, so the version is never shown as older than
+  the file Homebrew installs from

@@ -19,11 +19,14 @@ It also found that a held uv tool was reported only as "Nothing to do."
 
 ## What Changes
 
-- The digest of an upgrade plan no longer covers what other software is installed or outdated.
+- The digest of an upgrade plan no longer covers which other software is installed or outdated. The
+  names of outdated formulae stay in a plan with a formula action, because `brew upgrade` also moves
+  outdated dependents.
 - A Homebrew publish time is that of the version Homebrew offers, found from the tap commit in its
   own metadata. The census uses the same reading.
-- A uv plan whose compile changes nothing holds no action. A held tool still lets a named package
-  move, and the report names each held tool with its reason.
+- A uv plan whose compile changes nothing holds no action. A named package moves while its tool is
+  held, unless the installed tool is itself younger than the release age, which fails the plan. The
+  report names each held tool with its reason.
 - The specification states again that `apply` prints the catalog follow-up and does not write it.
 
 ## Capabilities

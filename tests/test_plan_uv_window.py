@@ -105,16 +105,19 @@ class UvWindow(UvCase):
             with self.subTest(named=named):
                 built = self.plan_named(["1.0.0", "1.0.0"], named=named)
                 self.assertEqual(built["actions"], [])
-                self.assertIn("held uv:alpha: no named package", plan.report(built))
+                self.assertIn("; uv resolves nothing newer for the named", plan.report(built))
 
     def test_a_named_package_moves_while_the_installed_upload_time_is_unread(self):
         built = self.plan_named(["0.9.0", "1.0.0"], beta="1.1.0", age=None)
         (action,) = built["actions"]
         self.assertEqual((action["from"], action["to"]), ("1.0.0", "1.0.0"))
         self.assertEqual(action["closure"], [{"name": "beta", "from": "1.0.0", "to": "1.1.0"}])
+        self.assertIn("held uv:alpha: the upload time of the installed", plan.report(built))
 
     def test_a_named_package_is_refused_when_its_compile_would_move_the_tool(self):
-        with self.assertRaisesRegex(plan.PlanError, "resolved alpha==0.9.0, not alpha==1.0.0"):
+        with self.assertRaisesRegex(
+            plan.PlanError, "alpha==0.9.0, not alpha==1.0.0; the tool is held: the installed 1.0.0"
+        ):
             self.plan_named(["0.9.0", "0.9.0"], beta="1.1.0", age=1)
 
     def test_only_the_named_package_may_move_in_the_second_compile(self):
@@ -131,7 +134,7 @@ class UvWindow(UvCase):
         for age, version, reason in (
             (None, "0.9.0", "the upload time of the installed 1.0.0 cannot be read"),
             (1, "0.9.0", "the installed 1.0.0 is younger than the release age"),
-            (48, "1.0.0", "no newer version has passed the release age"),
+            (48, "1.0.0", "uv resolves nothing newer under the release age and"),
         ):
             with self.subTest(reason=reason):
                 env = env_for(

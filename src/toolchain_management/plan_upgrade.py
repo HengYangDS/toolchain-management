@@ -44,9 +44,9 @@ def _upgrade(env: Env, request: dict, work: Path, observations: dict, actions: l
         from toolchain_management.plan_homebrew import _plan_homebrew
 
         if wanted["formula"] != []:
-            _plan_homebrew(env, "formula", wanted["formula"], actions)
+            _plan_homebrew(env, "formula", wanted["formula"], observations, actions)
         if wanted["cask"] != []:
-            _plan_homebrew(env, "cask", wanted["cask"], actions)
+            _plan_homebrew(env, "cask", wanted["cask"], observations, actions)
 
 
 def _publish(
@@ -178,7 +178,7 @@ def _plan_uv(
                 if new_map.get(key) != f"{key}=={target}":
                     raise PlanError(
                         f"uv pip compile for {installed_name} resolved {new_map.get(key)}, "
-                        f"not {key}=={target}"
+                        f"not {key}=={target}" + (f"; the tool is held: {hold}" if hold else "")
                     )
                 break
             version = _resolved(new_map, installed_name, key)
@@ -197,15 +197,18 @@ def _plan_uv(
                     else f"the installed {installed} is younger than the release age"
                 )
             else:
-                hold = "no newer version has passed the release age"
+                hold = "uv resolves nothing newer under the release age and its other requirements"
             if not named:
                 break
             # The tool is held: compile again from the receipt's own main requirement.
-            hold, moved, target = "", False, installed
-        if not hold and mapping == new_map:
-            hold = "no named package has a newer version past the release age"
+            moved, target = False, installed
+        idle = mapping == new_map
+        if idle:
+            nothing = "uv resolves nothing newer for the named packages"
+            hold = f"{hold}; {nothing}" if hold else nothing
         if hold:
             held[f"uv:{installed_name}"] = hold
+        if idle or (hold and not named):
             continue
         closure = [
             {"name": n, "from": uv.version(mapping.get(n)), "to": uv.version(new_map.get(n))}

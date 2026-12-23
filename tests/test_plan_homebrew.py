@@ -195,17 +195,20 @@ class HomebrewPlan(unittest.TestCase):
         return plan.build(self.env(extra=extra), request)["digest"]
 
     def test_only_what_a_plan_moves_makes_it_stale(self):
-        other, target = copy.deepcopy(OUTDATED), copy.deepcopy(OUTDATED)
+        other, target, dependent = (copy.deepcopy(OUTDATED) for _ in range(3))
         other["formulae"][2]["current_version"] = "1.2"
         other["casks"].append(
             {"name": "new", "installed_versions": ["1.0"], "current_version": "1.1"}
         )
-        other["formulae"].append(
+        dependent["formulae"].append(
             {"name": "wget", "installed_versions": ["1.0"], "current_version": "1.1"}
         )
         target["formulae"][0]["current_version"] = "1.9"
         self.assertEqual(self.digest(["formula:jq"]), self.digest(["formula:jq"], other))
+        self.assertEqual(self.digest(["cask:orca"]), self.digest(["cask:orca"], other))
         self.assertNotEqual(self.digest(["formula:jq"]), self.digest(["formula:jq"], target))
+        # brew upgrade also moves outdated dependents, so another outdated formula is not unrelated.
+        self.assertNotEqual(self.digest(["formula:jq"]), self.digest(["formula:jq"], dependent))
         self.assertNotEqual(self.digest([]), self.digest([], other))
 
     def test_the_publish_time_is_read_at_the_tap_commit_brew_knows(self):

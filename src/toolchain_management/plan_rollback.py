@@ -148,11 +148,7 @@ def _npm_rollback(env: Env, folder: Path, item: dict, key: str, observations: di
     executable = npm.executable(env.catalog.entries("mise"), env.run)
     prefix = npm.prefix(executable, env.run)
     installed = npm.installed(executable, env.run)
-    observations["npm"] = {
-        "executable": executable,
-        "prefix": prefix,
-        "installed": {name: installed.get(name)},
-    }
+    observations["npm"] = {"executable": executable, "prefix": prefix, "installed": installed}
     entry = next((e for e in env.catalog.entries("npm") if e["name"] == name), None)
     allow = bool(entry.get("allow_scripts")) if entry else False
     return {
@@ -221,7 +217,7 @@ def _pnpm_rollback(env: Env, item: dict, work: Path, key: str, observations: dic
     bin_folder = pnpm.bin_dir(env.run)
     observations["pnpm"] = {
         "bin_dir": bin_folder,
-        "installed": {name: current.get("version")},
+        "installed": {n: entry["version"] for n, entry in listing.items()},
     }
     entry = next((e for e in env.catalog.entries("pnpm") if e["name"] == name), None)
     service = (entry or {}).get("service") or {}

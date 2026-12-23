@@ -122,10 +122,10 @@ def tap_repo(tap: str) -> str:
 
 
 def tap_arrival(gh: Callable[[str], object], repo: str, path: str, head: str | None) -> str:
-    """When the version brew knows reached the tap: its pull request's merge, else the commit.
+    """When the newest commit to path as of `head` reached the tap: its merge, else the commit.
 
-    `head` is the tap commit brew's metadata was read from; a later commit to path is another
-    version.
+    `head` is the tap commit brew's metadata was read from, so a version brew does not know yet
+    leaves the time alone.
     """
     at = f"&sha={head}" if head else ""
     commits = gh(f"repos/{repo}/commits?path={urllib.parse.quote(path)}&per_page=1{at}")
@@ -237,7 +237,7 @@ def cask_claims(record: dict, entry: dict | None) -> list[str]:
 
 
 def publish_time(run: Runner, gh: Callable[[str], object], kind: str, name: str) -> str:
-    """When the version brew offers of one formula or cask reached its tap."""
+    """When the file brew would install one formula or cask from reached its tap."""
     record = info(run, kind, name)
     tap, path = record.get("tap"), record.get("ruby_source_path")
     if not tap or not path:

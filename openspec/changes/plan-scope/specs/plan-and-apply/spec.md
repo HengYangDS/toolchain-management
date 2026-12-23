@@ -2,15 +2,21 @@
 
 ### Requirement: Only what a plan moves makes it stale
 
-The digest of an upgrade plan SHALL cover the request, the catalog's bytes, the actions and the
-paths their commands use. A newer or changed version of software the plan does not move SHALL NOT
-change the digest. A changed installed version, target or publish time of an action, or a newly
-planned action, SHALL change it.
+The digest of an upgrade plan SHALL cover the request, the catalog's bytes, the actions with the
+files they save, and the paths their commands use. A plan with a formula action SHALL also cover
+the names of all outdated formulae, because `brew upgrade` moves outdated dependents too. Another
+version of a uv tool, npm or pnpm global, Go tool, App Store app or cask that the plan does not
+move SHALL NOT change the digest.
+
+#### Scenario: Another cask becomes outdated after the owner confirmed a plan
+
+- **WHEN** a plan moves `cask:orca` and another cask becomes outdated before apply
+- **THEN** the fresh digest equals the plan's and apply goes on to the gates
 
 #### Scenario: Another formula becomes outdated after the owner confirmed a plan
 
 - **WHEN** a plan moves `formula:jq` and `wget` becomes outdated before apply
-- **THEN** the fresh digest equals the plan's and apply goes on to the gates
+- **THEN** apply reports `plan_stale` and changes nothing
 
 #### Scenario: The target moves after the owner confirmed a plan
 
@@ -24,8 +30,14 @@ The reason SHALL be kept in the plan file and SHALL NOT be part of the digest.
 
 #### Scenario: No newer version has passed the release age
 
-- **WHEN** the plan holds `alpha` because no newer version has passed the release age
+- **WHEN** uv resolves nothing newer than the installed `alpha` under the release age and the
+  receipt's other requirements
 - **THEN** the report prints `held uv:alpha` with that reason
+
+#### Scenario: A held tool's named package moves
+
+- **WHEN** the plan holds `alpha` and moves the named package `beta`
+- **THEN** the report prints both the action and `held uv:alpha` with its reason
 
 ## MODIFIED Requirements
 
@@ -94,8 +106,9 @@ the follow-up and SHALL NOT write the catalog.
 
 When the plan holds a tool at its installed version, for whichever reason, and the request names
 `--package`s, the plan SHALL compile again from the receipt's own requirements with only the named
-packages moving, and the action SHALL hold the tool at its installed version. The plan SHALL fail
-when that compile would move the tool, and SHALL hold no action when it changes no package.
+packages moving, and the action SHALL hold the tool at its installed version. The plan SHALL fail,
+naming why the tool is held, when that compile would move the tool, and SHALL hold no action when
+it changes no package.
 
 #### Scenario: The tool waits for the window while a package is named
 
@@ -108,6 +121,11 @@ when that compile would move the tool, and SHALL hold no action when it changes 
 
 - **WHEN** the window holds both `alpha` and the named package `beta`
 - **THEN** the plan holds no action, so `alpha` is not reinstalled, and the report names it as held
+
+#### Scenario: The installed tool is younger than the release age while a package is named
+
+- **WHEN** the installed `alpha` is inside the window, so uv cannot select it, and `beta` is named
+- **THEN** the plan fails and names the hold
 
 #### Scenario: The installed upload time is unread while a package is named
 

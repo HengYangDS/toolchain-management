@@ -48,10 +48,10 @@ def memory(policy: Policy, run: Runner) -> tuple[bool, str]:
         level = int(out.strip().rsplit(" ", 1)[-1])
     except ValueError:
         return False, f"cannot read memory pressure from {out.strip()!r}"
-    limit = min(preflight.max_swap_used_gib, 0.8 * total) if total else preflight.max_swap_used_gib
+    limit = preflight.max_swap_used_gib
     ok = used < limit and level == preflight.memory_pressure_level
     detail = (
-        f"swap used {used:.2f} GiB of {total:.2f} (limit {limit:.2f}), pressure {level} "
+        f"swap used {used:.2f} GiB of {total:.2f} (limit {limit:g}), pressure {level} "
         f"(needs {preflight.memory_pressure_level})"
     )
     return ok, detail

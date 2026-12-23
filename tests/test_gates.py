@@ -60,16 +60,16 @@ class Readings(unittest.TestCase):
         catalog = load(Path(folder.name), {}, POLICY)
         ok_run = runner(
             {
-                SWAP_OK: (0, "total = 4.00G  used = 1.00G  free = 3.00G", ""),
+                SWAP_OK: (0, "total = 2.00G  used = 1.90G  free = 0.10G", ""),
                 PRESSURE: (0, "kern.memorystatus_vm_pressure_level: 1\n", ""),
             }
         )
         ok, detail = gates.memory(catalog.policy, ok_run)
         self.assertTrue(ok, detail)
-        self.assertIn("limit 3.20", detail)
+        self.assertIn("limit 32", detail)
         busy = runner(
             {
-                SWAP_OK: (0, "total = 4.00G  used = 3.50G  free = 0.50G", ""),
+                SWAP_OK: (0, "total = 40.00G  used = 32.00G  free = 8.00G", ""),
                 PRESSURE: (0, "kern.memorystatus_vm_pressure_level: 1\n", ""),
             }
         )

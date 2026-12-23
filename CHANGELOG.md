@@ -50,6 +50,8 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- The memory gate compares swap used with the declared limit alone. It also applied 80% of the swap
+  total, which macOS shrinks, so a small swap file could refuse an apply.
 - A uv tool whose receipt keeps an old `exclude-newer` cutoff is no longer left out of the census and
   the plan: the census asks uv for the newest release of all, the plan for the newest one past the
   release age.

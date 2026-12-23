@@ -31,7 +31,7 @@ that replaying a receipt without its options loses the receipt's index and link 
   upgrade hold only what its commands rest on, such as the executable and prefix, so another version
   of a tool, global, app or cask the plan does not move leaves it valid (Change `plan-scope`,
   2026-12-23, after `apply` refused three confirmed plans). The names of outdated formulae stay for
-  a formula action, because `brew upgrade` moves outdated dependents too. Why a uv tool was held is
+  a formula action, because Homebrew's upgrade moves outdated dependents too. Why a uv tool was held is
   reported and stays out of the digest.
 - Apply re-plans the same request and refuses a stale plan before any gate or action.
   Acknowledgements are named on the command line with `--ack` and one of `in-use`, `proof-bound`,

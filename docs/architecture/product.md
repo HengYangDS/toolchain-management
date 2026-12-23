@@ -62,9 +62,10 @@ could not read; 2 means a usage error or a catalog that cannot be loaded. A newe
 the census's result, not a finding.
 
 The census reads the age on every run. A Homebrew version's age is the merge of the pull request
-that brought the newest commit to its formula or cask file as of the tap commit in Homebrew's metadata, or that commit's time when it was
-pushed directly; npm and uv versions take the registry's publish time. A time that cannot be read
-leaves the version's age unknown, which never passes. `brew update` runs first only when
+that brought the newest commit to its formula or cask file, as of the tap commit in Homebrew's
+metadata, or that commit's time when it was pushed directly; npm and uv versions take the
+registry's publish time. A time that cannot be read leaves the version's age unknown, which never
+passes. `brew update` runs first only when
 `--actor` names an actor in `execution.actors`, the role that owns the host's Homebrew; the check
 is declared, not cryptographic.
 

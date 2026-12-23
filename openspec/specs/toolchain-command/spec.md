@@ -11,14 +11,21 @@ verb reads; none installs, upgrades or removes software.
 
 ### Requirement: One command with read-only verbs
 
-The command SHALL offer the verbs `status`, `reconcile`, `census` and `export`. Each verb SHALL
-read the host and SHALL NOT install, upgrade, remove, pin or unpin software; the one change any
-verb makes is the census's refresh of Homebrew metadata under the host catalog's actor rule.
+The command SHALL offer the verbs `status`, `reconcile`, `census`, `export`, `plan` and `apply`.
+`status`, `reconcile`, `census` and `export` SHALL NOT install, upgrade, remove, pin or unpin
+software; the one change any of them makes is the census's refresh of Homebrew metadata under the
+host catalog's actor rule. `plan` SHALL change no host software. `apply` SHALL change host
+software only through the plan-and-apply contract.
 
 #### Scenario: Listing the verbs
 
 - **WHEN** `toolchain --help` runs
-- **THEN** it lists exactly `status`, `reconcile`, `census` and `export`
+- **THEN** it lists exactly `status`, `reconcile`, `census`, `export`, `plan` and `apply`
+
+#### Scenario: A read-only verb is asked to change the host
+
+- **WHEN** `toolchain reconcile`, `status`, `census` or `export` runs
+- **THEN** no host software is installed, upgraded, removed, pinned or unpinned
 
 ### Requirement: Output and exit codes are the same contract on every verb
 

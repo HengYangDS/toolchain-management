@@ -146,7 +146,7 @@ def _verify(env: Env, action: dict) -> tuple[bool, str]:
         ok = version == want["installed"]
         return ok, f"{want['name']} {version}" + ("" if ok else f", wanted {want['installed']}")
     if channel == "mas":
-        version = (mas.installed(env.run).get(str(want["id"])) or {}).get("version")
+        version = mas.bundle_version(want["path"])
         ok = version == want["installed"]
         return ok, f"{want['name']} {version}" + ("" if ok else f", wanted {want['installed']}")
     if channel in ("formula", "cask"):
@@ -293,12 +293,12 @@ def run(
         entry["status"] = "running"
         failed = False
         for command in item["commands"]:
-            mark = time.monotonic()
+            begun, mark = datetime.now(UTC), time.monotonic()
             code, out, err = env.run(command, ACTION_TIMEOUT, gates.ACTION_ENV)
             entry["runs"].append(
                 {
                     "command": command,
-                    "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
+                    "started_at": begun.isoformat(timespec="seconds"),
                     "seconds": round(time.monotonic() - mark, 1),
                     "exit": code,
                     "stdout": out[-8000:],

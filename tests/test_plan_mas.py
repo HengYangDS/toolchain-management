@@ -73,7 +73,7 @@ class MasChannel(unittest.TestCase):
         self.assertTrue(action["exempt"])
         self.assertIsNone(action["published"])
         self.assertEqual(
-            action["verify"], {"installed": "2.5.1", "name": "Taska", "id": "6741809383"}
+            action["verify"], {"installed": "2.5.1", "name": "Taska", "path": TASKA["path"]}
         )
         self.assertTrue(any("no rollback is offered" in n for n in action["notes"]))
         self.assertTrue(any("release age does not apply" in n for n in action["notes"]))
@@ -89,6 +89,10 @@ class MasChannel(unittest.TestCase):
         with self.assertRaises(plan.PlanError) as ctx:
             plan.build(missing, {"kind": "upgrade", "targets": ["mas:Taska"], "packages": []})
         self.assertIn("not installed", str(ctx.exception))
+        pathless = self.mas_env(installed=({**TASKA, "path": ""}, WPS))
+        with self.assertRaises(plan.PlanError) as ctx:
+            plan.build(pathless, {"kind": "upgrade", "targets": ["mas:Taska"], "packages": []})
+        self.assertIn("names no app path", str(ctx.exception))
         off = self.mas_env(spotlight="/:\n\tIndexing disabled.\n")
         with self.assertRaises(plan.PlanError) as ctx:
             plan.build(off, {"kind": "upgrade", "targets": ["mas:Taska"], "packages": []})

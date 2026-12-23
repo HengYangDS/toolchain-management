@@ -45,6 +45,8 @@ def _plan_mas(env: Env, names: list[str] | None, observations: dict, actions: li
         if target == frm:
             continue
         path = str(current.get("path") or "")
+        if not path:
+            raise PlanError(f"mas:{raw}: the installed list names no app path")
         actions.append(
             {
                 "channel": "mas",
@@ -58,8 +60,8 @@ def _plan_mas(env: Env, names: list[str] | None, observations: dict, actions: li
                 "exempt": True,
                 "closure": [{"name": raw, "from": frm, "to": target}],
                 "commands": [mas.upgrade_command(app_id)],
-                "verify": {"installed": target, "name": raw, "id": app_id},
-                "app_bundles": [mas.bundle(path)] if path else [],
+                "verify": {"installed": target, "name": raw, "path": path},
+                "app_bundles": [mas.bundle(path)],
                 "in_use_paths": [],
                 "before": {"files": {}, "state": {"installed": frm, "id": app_id, "path": path}},
                 "notes": [

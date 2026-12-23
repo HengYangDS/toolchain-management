@@ -1,7 +1,10 @@
 """Mac App Store apps, compared by App Store id."""
 
 import json
+import plistlib
 import re
+from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 from toolchain_management.process import DEFAULT_TIMEOUT, Runner, checked
 
@@ -54,6 +57,15 @@ def spotlight(run: Runner) -> bool:
 def bundle(path: str) -> str:
     """The app path a running process shows, without the data volume's firmlink prefix."""
     return path.removeprefix("/System/Volumes/Data") or path
+
+
+def bundle_version(path: str) -> str | None:
+    """The version in the app bundle; mas lists a new bundle only once Spotlight indexes it."""
+    data = (Path(path) / "Contents" / "Info.plist").read_bytes()
+    try:
+        return plistlib.loads(data).get("CFBundleShortVersionString")
+    except ExpatError as error:
+        raise ValueError(f"{path}: unreadable Info.plist: {error}") from error
 
 
 def upgrade_command(app_id: object) -> list[str]:

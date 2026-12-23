@@ -43,8 +43,9 @@ takes the app id.
 - One action per outdated declared app: its command is the mas upgrade of the app id, from
   the installed version to the new version the outdated list names. Its running-app check is
   the app bundle path mas reports, with the data volume's firmlink prefix removed so it
-  matches the path a running process shows. Verify reads the installed version from mas's
-  list and compares it with the new version; a mismatch records a failed verification.
+  matches the path a running process shows. Verify reads the version from the `Info.plist` of
+  the bundle at that path and compares it with the new version; a mismatch or an unreadable
+  bundle records a failed verification. A plan is refused when mas names no path for the app.
 - The App Store names no publish time and has no OSV ecosystem, so the release age cannot
   judge a mas action; the action is marked exempt, with a note that the release age does not
   apply.
@@ -56,8 +57,12 @@ takes the app id.
 
 ## Alternatives Rejected
 
-- Reading the installed version from the bundle's Info.plist: the mas list reports the
-  version the App Store tracks, which is what the upgrade changes.
+- Reading the installed version back from the mas list, which this record first chose: mas finds
+  apps through Spotlight, so the list omits an app until its replaced bundle is indexed. On
+  2026-12-23 the first real upgrade (WPS Office 12.1.30313 to 12.1.30324) completed and verify
+  read no version, which stopped the batch before its last 14 actions.
+- Waiting for the mas list to name the app again: how long indexing takes is unknown, and the
+  bundle the upgrade replaced already answers.
 - Treating a missing Spotlight state as enabled: the mas lists would be silently empty and a
   plan would say nothing is outdated.
 - An automatic retry on a TLS error: the design keeps that judgement with the owner, and
@@ -67,13 +72,16 @@ takes the app id.
 ## Consequences and Boundary
 
 - The tests use fake runners and fabricated mas lists.
-- Whether the mas update prompts for an administrator password is unverified until a real
-  upgrade runs; the command's help says it requires root privileges.
-- An App Store app whose upgrade leaves the list's version unchanged fails verification.
+- The mas update of 2026-12-23 completed with standard input closed, so it asked for no password
+  on the terminal. Whether macOS showed a dialog was not observed; the command's help says it
+  requires root privileges.
+- An App Store app whose upgrade leaves the bundle's version unchanged fails verification.
 - The guide rewrite stays for the last Change of phase 3.
 
 ## Evidence and Revisit
 
 Decided by the repository's owner on 2026-12-21 with the approval of the phase 3 design; the
-OpenSpec Change `mas-upgrade` carries it. Revisit when the mas command gains a noninteractive
+OpenSpec Change `mas-upgrade` carries it. The Change `mas-verify-bundle` moved verify to the
+bundle on 2026-12-23, when all 21 installed apps read the same version in the mas list and in
+their bundles. Revisit when the mas command gains a noninteractive
 way to upgrade without administrator rights, or when the App Store exposes publish times.

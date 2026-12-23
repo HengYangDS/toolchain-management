@@ -46,10 +46,14 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 - `toolchain plan upgrade` and `apply` cover Mac App Store apps: each outdated declared app
   is one action running `mas upgrade <id>` from the installed version to the new version mas
   reports, refused while the app is running and while Spotlight indexing is off; apply
-  verifies the installed version from mas's list. No rollback is offered.
+  verifies the installed version from the app bundle's `Info.plist`. No rollback is offered.
 
 ### Changed
 
+- An App Store upgrade is verified from the app bundle's `Info.plist` instead of mas's list,
+  which omits an app until Spotlight indexes its new bundle, so a completed upgrade no longer
+  stops the batch as `verify_failed`. A plan is refused when mas names no path for the app.
+- A receipt's `started_at` for a command is the time the command started, not the time it ended.
 - A uv plan holds a tool when the installed version's upload time cannot be read, moves only
   named `--package`s when the release-age window holds the tool, takes the catalog follow-up's
   `spec` from the receipt's own main requirement when only packages move, and fails when a

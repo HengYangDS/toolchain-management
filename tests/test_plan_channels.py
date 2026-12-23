@@ -9,7 +9,7 @@ from pathlib import Path
 from plan_fixtures import OLD, env_for
 
 from toolchain_management import apply as applying
-from toolchain_management import plan
+from toolchain_management import plan, plan_upgrade
 
 
 class OtherChannels(unittest.TestCase):
@@ -20,14 +20,11 @@ class OtherChannels(unittest.TestCase):
     def tearDown(self):
         self.folder.cleanup()
 
-    def npm_env(self, latest="2.0.0", other="1.0.0"):
+    def npm_env(self, latest="2.0.0", other="1.0.0", outdated=None):
+        oh = {"current": "1.0.0", "wanted": "1.1.0", "latest": latest}
         replies = {
             ("mise", "which", "npm"): (0, "/opt/mise/npm\n", ""),
-            ("/opt/mise/npm", "outdated"): (
-                1,
-                json.dumps({"oh": {"current": "1.0.0", "wanted": "1.1.0", "latest": latest}}),
-                "",
-            ),
+            ("/opt/mise/npm", "outdated"): (1, json.dumps({"oh": oh, **(outdated or {})}), ""),
             ("/opt/mise/npm", "ls"): (
                 0,
                 json.dumps(
@@ -85,6 +82,12 @@ class OtherChannels(unittest.TestCase):
         self.assertEqual(built["held"], {"npm:other": reason})
         self.assertIn(f"  held npm:other: {reason}", plan.report(built))
         self.assertNotIn(plan.NOTHING_LISTED, plan.canonical(applying._parts(built)))
+
+    def test_an_npm_global_missing_on_the_host_does_not_stop_an_unnamed_plan(self):
+        env = self.npm_env(outdated={"gone": {"latest": "2.0.0"}})
+        actions: list[dict] = []
+        plan_upgrade._plan_npm(env, None, {}, actions)
+        self.assertEqual([action["key"] for action in actions], ["npm:oh"])
 
     def test_npm_refuses_undeclared_and_skips_current(self):
         env = self.npm_env(latest="1.0.0")

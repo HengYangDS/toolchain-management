@@ -24,8 +24,10 @@ also matches a shell or an editor whose arguments name the path.
 - Anchor the existing `pgrep -f` pattern, so that the bundle's path must be the program or, after any
   options, the script it was started with. `pgrep -a` keeps the ancestors of the command, which
   `pgrep` leaves out by default.
-- Add the `lsof` probe that the `in-use` gate already uses. It finds a program of the bundle that was
-  started under a bare name.
+- Add the `lsof` probe that the `in-use` gate already uses, but count only the first text file of a
+  process, which is its program. It finds a program of the bundle that was started under a bare name.
+  The other text files do not mean that the app runs: the notification services keep files of
+  closed apps loaded, among them Keynote and TestFlight on this host.
 - Reading `ps -axo pid=,comm=` instead was tried first and rejected. `comm` is the name a process was
   started with and not its executable, `ps` escapes a name such as `文心` when the locale is not
   UTF-8, and a script run by a shell shows only the shell.
@@ -34,6 +36,8 @@ also matches a shell or an editor whose arguments name the path.
 
 - A process of another user that was started under a bare name is not seen, because `lsof` does not
   list it without root. Its app's other processes are.
+- A script of the bundle is not seen when its interpreter takes an option with a separate value before
+  it, has a space in its own path, or runs it from `sh -c`. None ran on this host.
 - An editor or a shell command whose first argument is a file in the bundle still refuses the batch.
   This errs on the safe side, and the refusal names the pid.
 
@@ -45,3 +49,8 @@ found; the decisions above replaced it. The reason claimed for every channel wha
 it now differs by channel, and a named item that is not installed is refused. The tests now apply
 the pattern to command lines, cover several bundles and actions, and check that the reasons are
 outside the digest. A docstring that contradicted the guide was corrected.
+
+The same reviewer read the rework, commit `e2323f0`, and reported six findings. Counting every loaded
+file refused apps that were closed, so the gate now counts only programs. The refusal of an npm
+global that is not installed applies only to a named one, `lsof` runs in a UTF-8 locale, the reason
+for mise allows for exempt tools, and the limit on scripts is stated above.

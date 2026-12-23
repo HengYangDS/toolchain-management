@@ -42,8 +42,8 @@ and adds read-only ownership discovery to `status`; this Change is its first.
 - The gates are actor, memory, hold, follows, age, in-use, app-running, proof-bound and
   coordinate. `in-use` gains the keg probe (a process command line naming the keg, and open
   text files under it). `app-running` is automatic and never acknowledged: a process that
-  was started with a program or script under `/Applications/<App>.app/Contents/` for any bundle,
-  or has loaded a file from the bundle, refuses the batch, covering helper processes. Until
+  runs a program or script under `/Applications/<App>.app/Contents/` for any bundle refuses the
+  batch, covering helper processes. Until
   2026-12-24 any mention of the path in a command line did (Change `plan-says-why`).
 - Homebrew rollback is not offered. Homebrew has no native downgrade; the plan says so, the
   receipt keeps the old keg path, and the rollback planner refuses a receipt holding a formula or
@@ -71,7 +71,8 @@ and adds read-only ownership discovery to `status`; this Change is its first.
   old keg instead of a rollback plan.
 - The `app-running` probe also matches an editor or shell command whose first argument is a file in
   the bundle, and is not acknowledged by design; the refusal names the pid. It does not see a
-  process of another user that was started under a bare name.
+  process of another user that was started under a bare name, or a script whose interpreter takes an
+  option with a separate value before it.
 - A cask whose artifacts name no `/Applications` bundle and whose entry declares no `apps` has
   no `app-running` probe.
 - pnpm, Go and taps, mas and the guide rewrite stay for later Changes of phase 3.

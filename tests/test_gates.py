@@ -304,7 +304,7 @@ class Evaluate(unittest.TestCase):
         return gates._app_running([orca, other], run)
 
     def test_app_running_refuses_a_running_cask_app(self):
-        loaded = "node 9 me txt REG 1,14 1 2 /Applications/Orca.app/Contents/lib/node\n"
+        loaded = "node 9 me txt REG 1,14 1 2 /Applications/Orca.app/Contents/bin/node\n"
         running = self.judge_apps(
             {
                 5: "/Applications/Orca.app/Contents/MacOS/Orca --flag",
@@ -331,6 +331,11 @@ class Evaluate(unittest.TestCase):
             7: "/Backup/Applications/Orca.app/Contents/MacOS/Orca",
         }
         self.assertTrue(self.judge_apps(elsewhere)["ok"])
+        mapped = (
+            "Notif 8 me txt REG 1,14 1 2 /System/NotificationCenter\n"
+            "Notif 8 me txt REG 1,14 1 2 /Applications/Orca.app/Contents/Resources/a.strings\n"
+        )
+        self.assertTrue(self.judge_apps(elsewhere, lsof=(0, mapped, ""))["ok"])
         self.assertTrue(gates._app_running([action()], runner({}))["ok"])
 
     def test_app_running_refuses_when_a_probe_fails(self):

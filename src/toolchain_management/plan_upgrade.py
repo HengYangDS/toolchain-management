@@ -270,6 +270,7 @@ def _plan_npm(env: Env, names: list[str] | None, observations: dict, actions: li
     prefix = npm.prefix(executable, env.run)
     entries = {e["name"]: e for e in env.catalog.entries("npm")}
     observations["npm"] = {"executable": executable, "prefix": prefix}
+    explicit = names is not None
     if names is None:
         names = sorted(n for n in outdated if n in entries)
     seen: set[str] = set()
@@ -280,7 +281,7 @@ def _plan_npm(env: Env, names: list[str] | None, observations: dict, actions: li
         entry = entries.get(raw)
         if entry is None:
             raise PlanError(f"npm:{raw} is not declared in the catalog")
-        if raw not in installed:
+        if explicit and raw not in installed:
             raise PlanError(f"npm:{raw} is declared but not installed")
         record = outdated.get(raw)
         if not record or not record.get("latest"):

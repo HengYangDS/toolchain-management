@@ -27,8 +27,8 @@ npm global, formula or cask that is declared but not installed SHALL be refused.
 ### Requirement: The app-running gate refuses a running cask app
 
 The `app-running` gate SHALL refuse a cask action without acknowledgement, naming the pids, when for
-any bundle the action names a process was started with a program, or with a script after any options
-of its interpreter, under `<bundle>/Contents/`, or has a loaded text file under the bundle. It SHALL
+any bundle the action names a process runs a program under `<bundle>/Contents/`, or was started with
+a script there right after its interpreter and the interpreter's options. It SHALL
 use `pgrep -a -f` and `lsof -nP -d txt` and SHALL refuse when either fails. A process that names the
 bundle only in a later argument SHALL NOT refuse it.
 
@@ -38,8 +38,13 @@ bundle only in a later argument SHALL NOT refuse it.
 - **THEN** the `app-running` gate refuses the batch, names the pid, and apply exits 1 without a
   receipt
 
+#### Scenario: A system service keeps a file of a closed app loaded
+
+- **WHEN** the app has quit and a notification service has a file of its bundle loaded
+- **THEN** the `app-running` gate passes
+
 #### Scenario: A process outside the bundle names it
 
-- **WHEN** the app has quit and a process that runs from another path has the bundle's path in its
-  arguments
+- **WHEN** the app has quit and a process that runs from another path has the bundle's path in a
+  later argument
 - **THEN** the `app-running` gate passes

@@ -54,9 +54,8 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
   had one, and an npm global whose new version was too young was left out in silence.
 - A named npm global, formula or cask that is declared but not installed is refused, as in the other
   channels.
-- The `app-running` gate refuses for a process that runs a program or script from the app, or has
-  loaded a file from it. A process that only names the app in a later argument no longer refuses the
-  batch.
+- The `app-running` gate refuses for a process that runs a program or script from the app. A process
+  that only names the app in a later argument no longer refuses the batch.
 - An npm, uv, pnpm, mise or Go upgrade plan holds no action whose target has an older release number.
   npm's own release age could make its latest older than a young installed global, and a yanked uv
   tool could be planned back.

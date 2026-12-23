@@ -15,8 +15,8 @@ Two faults showed in the upgrade batch of 2026-12-24:
   already holds the reasons for uv tools.
 - An npm global, formula or cask that is declared but not installed is refused when it is named, as
   the other channels do.
-- The `app-running` gate refuses for a process that runs a program or a script from the bundle, or
-  has loaded a file from it, and no longer for one that names the bundle in a later argument.
+- The `app-running` gate refuses for a process that runs a program or a script from the bundle, and no
+  longer for one that names the bundle in a later argument.
 
 ## Capabilities
 

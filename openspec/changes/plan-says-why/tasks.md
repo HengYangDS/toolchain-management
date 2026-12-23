@@ -6,8 +6,8 @@
 ## 2. The gate
 
 - [x] 2.1 Tell a process of the app from one that names it in the `app-running` gate; done when tests
-      show a refusal for a program, a script and a loaded file of the bundle, and a pass for a process
-      that only names it in a later argument.
+      show a refusal for a program and a script of the bundle, and a pass for a process that only names
+      it in a later argument or keeps a file of it loaded.
 
 ## 3. Verification
 

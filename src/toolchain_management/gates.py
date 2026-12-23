@@ -83,19 +83,29 @@ def in_use(paths: list[str], run: Runner) -> tuple[list[int], str | None]:
     return sorted(pids), None
 
 
-def lsof_loaded(paths: list[str], run: Runner) -> tuple[list[tuple[int, str]], str | None]:
-    """(pid, path) pairs of processes whose loaded text file lies under one of the paths."""
+def lsof_loaded(
+    paths: list[str], run: Runner, program_only: bool = False
+) -> tuple[list[tuple[int, str]], str | None]:
+    """(pid, path) pairs of processes whose loaded text file lies under one of the paths.
+
+    With program_only, only the process's own program counts, which lsof lists first.
+    """
     if not paths:
         return [], None
-    code, out, err = run(["lsof", "-nP", "-d", "txt"], 60, None)
+    # Another locale would escape a name such as 文心.
+    code, out, err = run(["lsof", "-nP", "-d", "txt"], 60, {"LC_ALL": "en_US.UTF-8"})
     if code not in (0, 1) or (code == 1 and err.strip()):
         return [], f"lsof failed: {err.strip() or code}"
     roots = [path.rstrip("/") + "/" for path in paths]
     found = []
+    seen: set[str] = set()
     for line in out.splitlines():
         parts = line.split(None, 8)
         if len(parts) < 9 or not parts[1].isdigit():
             continue
+        if program_only and parts[1] in seen:
+            continue
+        seen.add(parts[1])
         name = parts[8].strip()
         root = next((r for r in roots if name.startswith(r)), None)
         if root:
@@ -254,7 +264,8 @@ def _app_running(actions: list[dict], run: Runner) -> dict:
             return _result(
                 "app-running", False, True, f"pgrep failed for {bundle}: {err.strip() or code}"
             )
-    loaded, error = lsof_loaded(bundles, run)
+    # Only the program: the notification services keep files of apps that are closed loaded.
+    loaded, error = lsof_loaded(bundles, run, program_only=True)
     if error:
         return _result("app-running", False, True, error)
     for pid, bundle in loaded:

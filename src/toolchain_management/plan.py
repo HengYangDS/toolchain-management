@@ -20,7 +20,8 @@ SUPPORTED = ("uv", "npm", "mise", "pnpm", "go", "mas", "formula", "cask")
 COMPILE_TIMEOUT = 600
 NOTHING_LISTED = "the channel lists no newer version"
 MAY_HIDE = {
-    **dict.fromkeys(("uv", "npm", "mise"), "; it hides any that is still inside the release age"),
+    **dict.fromkeys(("uv", "npm"), "; it hides any that is still inside the release age"),
+    "mise": "; it hides any that is still inside the release age, unless the tool is exempt",
     "cask": "; Homebrew may leave out an app that updates itself",
 }
 

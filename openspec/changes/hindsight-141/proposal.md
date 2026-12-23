@@ -1,7 +1,7 @@
 ## Why
 
-Hindsight 1.4.0, installed here on 2026-12-23, fails every hourly maintenance run (upstream issue
-#7781), so expired sessions are not removed. 1.4.1 fixes it. The catalog holds `hindsight-embed`
+Hindsight 1.4.0, installed here on 2026-12-23, fails every hourly maintenance run (upstream
+issue 7781), so expired sessions are not removed. 1.4.1 fixes it. The catalog holds `hindsight-embed`
 until the owner asks; the owner asked on 2026-12-23 and also asked for every tool that has a newer
 stable version to be upgraded now, without the 24-hour release age for this batch.
 

@@ -226,6 +226,21 @@ class Npm(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "boom"):
             npm.census((), "/x/npm", runner({("/x/npm",): (2, "", "boom")}), lambda url: {})
 
+    def test_the_newest_release_is_listed_whatever_npms_own_age_setting(self):
+        """npm's min-release-age makes its latest an older release than a young installed one."""
+
+        def run(cmd, timeout, env=None):
+            filtered = (env or {}).get("npm_config_min_release_age") != "0"
+            latest = "0.10.60" if filtered else "0.10.64"
+            entry = {"current": "0.10.63", "latest": latest}
+            return 1, json.dumps({"hyperframes": entry}), ""
+
+        def fetch(url):
+            return {"time": {"0.10.64": "2026-12-23T10:00:00Z"}}
+
+        self.assertEqual([i["latest"] for i in npm.census((), "npm", run, fetch)], ["0.10.64"])
+        self.assertEqual(npm.outdated("npm", run), {})
+
     def test_a_package_named_error_is_a_package(self):
         def fetch(url):
             return {"time": {"1.1.0": "2026-12-12T21:56:29.802Z"}}

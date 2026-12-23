@@ -39,6 +39,25 @@ def is_major(installed: str | None, latest: str | None) -> bool | None:
     return old[0] == "0" and len(old) > 1 and len(new) > 1 and old[1] != new[1]
 
 
+RELEASE = re.compile(r"v?(\d+(?:\.\d+)*)(?:\.post(\d+))?")
+
+
+def _release(version: str) -> tuple[list[int], int] | None:
+    match = RELEASE.match(version)
+    if not match:
+        return None
+    numbers = [int(number) for number in match[1].split(".")]
+    while numbers and not numbers[-1]:
+        numbers.pop()
+    return numbers, int(match[2] or 0)
+
+
+def moves_back(installed: str, target: str) -> bool:
+    """Whether target is an older release; versions apart only in a pre-release part are not."""
+    old, new = _release(installed), _release(target)
+    return old is not None and new is not None and new < old
+
+
 def candidate(
     channel: str,
     name: str,

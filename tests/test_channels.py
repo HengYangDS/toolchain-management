@@ -9,7 +9,32 @@ from unittest import mock
 
 from support import receipt, runner
 
-from toolchain_management.channels import go, homebrew, mas, mise, npm, pnpm, uv
+from toolchain_management.channels import (
+    go,
+    homebrew,
+    mas,
+    mise,
+    moves_back,
+    npm,
+    pnpm,
+    uv,
+)
+
+
+class MovesBack(unittest.TestCase):
+    def test_only_an_older_release_number_is_a_step_back(self):
+        for installed, target, back in (
+            ("0.10.63", "0.10.60", True),
+            ("0.10.9", "0.10.10", False),
+            ("v0.0.4", "v0.0.3", True),
+            ("24.1a1", "23.12.1", True),
+            ("1.0.post1", "1.0", True),
+            ("1.0rc1", "1.0", False),
+            ("1.0", "1", False),
+            ("nightly", "1.0", False),
+        ):
+            with self.subTest(installed=installed, target=target):
+                self.assertEqual(moves_back(installed, target), back)
 
 
 class Homebrew(unittest.TestCase):

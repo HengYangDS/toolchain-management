@@ -50,6 +50,10 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- An upgrade plan never moves a tool to an older release. npm's own release age could make its latest
+  older than a young installed global, and a yanked or pre-release uv tool could be planned back.
+- The npm census lists the newest release with its age, whatever `min-release-age` npm is configured
+  with.
 - The memory gate compares swap used with the declared limit alone. It also applied 80% of the swap
   total, which macOS shrinks, so a small swap file could refuse an apply.
 - A uv tool whose receipt keeps an old `exclude-newer` cutoff is no longer left out of the census and

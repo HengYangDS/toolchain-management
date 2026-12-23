@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from toolchain_management import advisories
-from toolchain_management.channels import go, mise, npm, pnpm, uv
+from toolchain_management.channels import go, mise, moves_back, npm, pnpm, uv
 from toolchain_management.plan import SUPPORTED, Env, PlanError, parse_target, sha
 from toolchain_management.process import Fetcher
 from toolchain_management.requirements import normalize_name, requirement_text
@@ -182,22 +182,11 @@ def _plan_uv(
                     )
                 break
             version = _resolved(new_map, installed_name, key)
-            if version != installed:
-                installed_published, _ = _publish(
-                    uv.pypi_upload_time, env.fetch, installed_name, installed
-                )
-                old_enough = _age_ok(installed_published, env.now, env.age_hours)
-                if old_enough:
-                    target = version
-                    main = uv.main_requirement(installed_name, entry, target)
-                    break
-                hold = (
-                    f"the upload time of the installed {installed} cannot be read"
-                    if old_enough is None
-                    else f"the installed {installed} is younger than the release age"
-                )
-            else:
-                hold = "uv resolves nothing newer under the release age and its other requirements"
+            if version != installed and not moves_back(installed, version):
+                target = version
+                main = uv.main_requirement(installed_name, entry, target)
+                break
+            hold = "uv resolves nothing newer under the release age and its other requirements"
             if not named:
                 break
             # The tool is held: compile again from the receipt's own main requirement.
@@ -351,7 +340,7 @@ def _plan_pnpm(
             target, published = pnpm.stable(env.fetch, raw)
         except Exception as error:  # noqa: BLE001 -- an unread registry refuses the plan
             raise PlanError(f"pnpm:{raw}: the registry could not be read: {error}") from error
-        if target == installed:
+        if target == installed or moves_back(installed, target):
             continue
         publish_note = None
         if not published:
@@ -435,7 +424,7 @@ def _plan_mise(env: Env, names: list[str] | None, observations: dict, actions: l
         installed = str(row.get("version"))
         requested = str(row.get("requested_version"))
         target = mise.latest(raw, env.run)
-        if target == installed:
+        if target == installed or moves_back(installed, target):
             continue
         want = "latest" if entry["version"] == "latest" else target
         published, publish_note = _publish(
@@ -503,7 +492,7 @@ def _plan_go(env: Env, names: list[str] | None, observations: dict, actions: lis
             target, published = go.latest(env.fetch, proxy, module)
         except Exception as error:  # noqa: BLE001 -- a proxy or env that cannot be read names the target
             raise PlanError(f"go:{raw}: the module proxy could not be read: {error}") from error
-        if target == installed:
+        if target == installed or moves_back(installed, target):
             continue
         advisory_ids, advisory_note = _advisories(env, "go", module, target, published)
         actions.append(

@@ -3,7 +3,13 @@
 import json
 import urllib.parse
 
-from toolchain_management.channels import candidate, catalog_holds, compare, published_or_note
+from toolchain_management.channels import (
+    candidate,
+    catalog_holds,
+    compare,
+    moves_back,
+    published_or_note,
+)
 from toolchain_management.process import DEFAULT_TIMEOUT, Fetcher, Runner, checked
 
 CENSUS_TIMEOUT = 180
@@ -38,21 +44,28 @@ def reconcile(entries: tuple[dict, ...], npm: str, run: Runner) -> dict:
     return compare([entry["name"] for entry in entries], installed)
 
 
-def outdated(npm: str, run: Runner) -> dict[str, dict]:
-    """Each outdated global mapped to its npm outdated record."""
-    code, out, err = run([npm, "outdated", "-g", "--json"], CENSUS_TIMEOUT, None)
+def outdated(npm: str, run: Runner, env: dict[str, str] | None = None) -> dict[str, dict]:
+    """Each outdated global mapped to its npm outdated record.
+
+    npm filters by its own min-release-age, so its latest can be older than a young install.
+    """
+    code, out, err = run([npm, "outdated", "-g", "--json"], CENSUS_TIMEOUT, env)
     if code not in (0, 1):  # npm outdated exits 1 when anything is outdated
         raise RuntimeError(err.strip() or f"npm outdated exited {code}")
     data = json.loads(out or "{}")
     if not isinstance(data, dict):
         raise RuntimeError("npm outdated returned no package map")
     _refuse_error(data)
-    return data
+    return {
+        name: entry
+        for name, entry in data.items()
+        if not moves_back(str(entry.get("current")), str(entry.get("latest")))
+    }
 
 
 def census(entries: tuple[dict, ...], npm: str, run: Runner, fetch: Fetcher) -> list[dict]:
     """Outdated globals with their registry publish time and holds."""
-    data = outdated(npm, run)
+    data = outdated(npm, run, {"npm_config_min_release_age": "0"})
     reasons = catalog_holds(entries, str) | {RUNTIME: RUNTIME_HOLD}
     items = []
     for name, entry in sorted(data.items()):

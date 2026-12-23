@@ -85,7 +85,7 @@ class OtherChannels(unittest.TestCase):
             [],
         )
 
-    def mise_env(self, entry_version="latest", exclude=()):
+    def mise_env(self, entry_version="latest", exclude=(), latest="0.31.0"):
         config = self.root / "mise.toml"
         config.write_text('[tools]\n"github:x/y" = "latest"\n', encoding="utf-8")
         rows = {
@@ -100,7 +100,7 @@ class OtherChannels(unittest.TestCase):
         }
         replies = {
             ("mise", "ls"): (0, json.dumps(rows), ""),
-            ("mise", "latest"): (0, "0.30.0\n0.31.0\n", ""),
+            ("mise", "latest"): (0, f"0.30.0\n{latest}\n", ""),
             ("mise", "settings"): (0, json.dumps(list(exclude)), ""),
             ("mise", "-C"): (
                 0,
@@ -150,6 +150,13 @@ class OtherChannels(unittest.TestCase):
                 excluded, {"kind": "upgrade", "targets": ["mise:github:x/y"], "packages": []}
             )["actions"][0]["exempt"]
         )
+
+    def test_an_older_latest_plans_nothing(self):
+        request = {"kind": "upgrade", "targets": ["npm:oh"], "packages": []}
+        self.assertEqual(plan.build(self.npm_env(latest="0.9.0"), request)["actions"], [])
+        env, _ = self.mise_env(latest="0.29.0")
+        request = {"kind": "upgrade", "targets": ["mise:github:x/y"], "packages": []}
+        self.assertEqual(plan.build(env, request)["actions"], [])
 
     def test_mise_up_to_date_and_refusals(self):
         env, _ = self.mise_env()
@@ -375,6 +382,10 @@ class PnpmChannel(unittest.TestCase):
         self.assertEqual(len(bare["commands"]), 1)
         self.assertEqual(bare["commands"][0][0], "pnpm")
         self.assertEqual(bare["verify"], {"installed": "2.0.0", "name": "paperclipai"})
+
+    def test_an_older_latest_plans_nothing(self):
+        request = {"kind": "upgrade", "targets": ["pnpm:paperclipai"], "packages": []}
+        self.assertEqual(plan.build(self.pnpm_env(latest="0.9.0"), request)["actions"], [])
 
     def test_pnpm_up_to_date_and_refusals(self):
         up = self.pnpm_env(installed="2.0.0", latest="2.0.0")

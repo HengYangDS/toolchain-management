@@ -1,8 +1,8 @@
 ## Why
 
 The memory gate takes the smaller of the declared 32 GiB and 80% of the swap total. The owner replaced
-the 80% cap in host admission rule 9 with the absolute limit on 2026-12-21, because macOS shrinks the
-total when swap is idle and the cap shrinks with it. The gate says it applies rule 9 but kept the cap.
+the 80% cap in host admission rule 9 with the absolute limit on 2026-12-21, because macOS can shrink the
+total and the cap shrinks with it. The gate says it applies rule 9 but kept the cap.
 On 2026-12-23 the total read 2.00 GiB, so the gate would have refused an apply from 1.60 GiB used.
 
 ## What Changes

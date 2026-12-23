@@ -30,6 +30,13 @@ url = "http://127.0.0.1:9077/health"
 when = ["uv:hindsight-embed"]
 
 [[checks]]
+# An upgrade of hindsight-embed installs the stock file and drops the local D-42 bound, so this check
+# fails after each one. The memory-ops session patches the new file; do not restart the service before.
+kind = "unchanged"
+paths = ["~/Library/Application Support/uv/tools/hindsight-embed/lib/python3.13/site-packages/hindsight_api/engine/consolidation/consolidator.py"]
+when = ["uv:hindsight-embed"]
+
+[[checks]]
 # After a batch that moves a cask, these agent settings must stay byte-identical.
 kind = "unchanged"
 paths = ["~/.codex/hooks.json", "~/.codex/config.toml", "~/.claude/settings.json"]

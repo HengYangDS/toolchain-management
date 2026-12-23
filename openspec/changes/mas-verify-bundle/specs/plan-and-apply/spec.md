@@ -34,8 +34,8 @@ and it SHALL note that no rollback is offered.
 
 ### Requirement: mas apply verifies the installed version and refuses a rollback
 
-**Reason**: The mas list omits an app until Spotlight indexes its replaced bundle, so it cannot
-confirm an upgrade that has just finished.
+**Reason**: The mas list can give no version for an app whose bundle was just replaced, so it
+cannot confirm an upgrade that has just finished.
 
 **Migration**: The requirement "mas apply verifies the app bundle's version and refuses a rollback"
 replaces it; the refusal of a rollback is unchanged.
@@ -45,9 +45,9 @@ replaces it; the refusal of a rollback is unchanged.
 ### Requirement: mas apply verifies the app bundle's version and refuses a rollback
 
 After a mas action's commands succeed, apply SHALL verify the version in the `Info.plist` of the
-app bundle the plan recorded, and record `verify_failed` on a mismatch or an unreadable bundle. `toolchain plan rollback` SHALL refuse a
-receipt holding a mas action, because the App Store keeps no previous version, and a failed
-action's report SHALL say no rollback is offered.
+app bundle the plan recorded, and record `verify_failed` on a mismatch or an unreadable bundle.
+`toolchain plan rollback` SHALL refuse a receipt holding a mas action, because the App Store keeps
+no previous version, and a failed action's report SHALL say no rollback is offered.
 
 #### Scenario: A mas upgrade is verified
 
@@ -58,6 +58,11 @@ action's report SHALL say no rollback is offered.
 
 - **WHEN** the bundle holds a version other than the new version
 - **THEN** the action is recorded `verify_failed` and apply exits 1
+
+#### Scenario: The bundle cannot be read
+
+- **WHEN** the bundle's `Info.plist` is missing or malformed
+- **THEN** the action is recorded `verify_failed` and the receipt is closed
 
 #### Scenario: A mas receipt is rolled back
 

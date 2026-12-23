@@ -51,8 +51,10 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 ### Changed
 
 - An App Store upgrade is verified from the app bundle's `Info.plist` instead of mas's list,
-  which omits an app until Spotlight indexes its new bundle, so a completed upgrade no longer
-  stops the batch as `verify_failed`. A plan is refused when mas names no path for the app.
+  which gave no version for an app just upgraded, so a completed upgrade no longer stops the
+  batch as `verify_failed`. A plan is refused when mas names no path for the app.
+- Any error while verifying an action is recorded as a failed verification, so the receipt is
+  closed instead of staying at `running`.
 - A receipt's `started_at` for a command is the time the command started, not the time it ended.
 - A uv plan holds a tool when the installed version's upload time cannot be read, moves only
   named `--package`s when the release-age window holds the tool, takes the catalog follow-up's

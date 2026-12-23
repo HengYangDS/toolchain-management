@@ -74,7 +74,7 @@ def verify(env: Env, action: dict) -> tuple[bool, str]:
     """Read the host back and check what the action promised; a failed read is a failed verify."""
     try:
         return _verify(env, action)
-    except (OSError, RuntimeError, ValueError, KeyError) as error:
+    except Exception as error:  # noqa: BLE001 -- the commands ran; the receipt must still close
         return False, f"cannot verify: {error}"
 
 

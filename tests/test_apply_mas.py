@@ -125,7 +125,7 @@ class MasApply(unittest.TestCase):
         self.assertIn("2.5, wanted 2.5.1", result["actions"][0]["verify"]["detail"])
 
     def test_an_unreadable_bundle_fails_verify(self):
-        for text in (b"", b"<plist><dict>"):
+        for text in (b"", b"<plist><dict>", plistlib.dumps(["2.5.1"])):
             with self.subTest(text=text), tempfile.TemporaryDirectory() as folder:
                 host = MasHost(Path(folder), stuck=True)
                 host.plist.write_bytes(text)

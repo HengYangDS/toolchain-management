@@ -4,7 +4,6 @@ import json
 import plistlib
 import re
 from pathlib import Path
-from xml.parsers.expat import ExpatError
 
 from toolchain_management.process import DEFAULT_TIMEOUT, Runner, checked
 
@@ -62,10 +61,7 @@ def bundle(path: str) -> str:
 def bundle_version(path: str) -> str | None:
     """The version in the app bundle; mas lists a new bundle only once Spotlight indexes it."""
     data = (Path(path) / "Contents" / "Info.plist").read_bytes()
-    try:
-        return plistlib.loads(data).get("CFBundleShortVersionString")
-    except ExpatError as error:
-        raise ValueError(f"{path}: unreadable Info.plist: {error}") from error
+    return plistlib.loads(data).get("CFBundleShortVersionString")
 
 
 def upgrade_command(app_id: object) -> list[str]:

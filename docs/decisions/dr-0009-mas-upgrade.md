@@ -57,10 +57,10 @@ takes the app id.
 
 ## Alternatives Rejected
 
-- Reading the installed version back from the mas list, which this record first chose: mas finds
-  apps through Spotlight, so the list omits an app until its replaced bundle is indexed. On
-  2026-12-23 the first real upgrade (WPS Office 12.1.30313 to 12.1.30324) completed and verify
-  read no version, which stopped the batch before its last 14 actions.
+- Reading the installed version back from the mas list, which this record first chose: on
+  2026-12-23 the first real upgrade (WPS Office 12.1.30313 to 12.1.30324) completed, but the list
+  gave no version for the app, which stopped the batch before its last 14 actions. mas finds apps
+  through Spotlight, so the likely cause is that the replaced bundle was not indexed yet.
 - Waiting for the mas list to name the app again: how long indexing takes is unknown, and the
   bundle the upgrade replaced already answers.
 - Treating a missing Spotlight state as enabled: the mas lists would be silently empty and a
@@ -71,10 +71,10 @@ takes the app id.
 
 ## Consequences and Boundary
 
-- The tests use fake runners and fabricated mas lists.
-- The mas update of 2026-12-23 completed with standard input closed, so it asked for no password
-  on the terminal. Whether macOS showed a dialog was not observed; the command's help says it
-  requires root privileges.
+- The tests use fake runners, fabricated mas lists and fabricated app bundles.
+- The mas update of 2026-12-23 ran without a controlling terminal, so it could not ask for a
+  password there, and completed. Whether macOS showed a dialog was not observed; the command's
+  help says it requires root privileges.
 - An App Store app whose upgrade leaves the bundle's version unchanged fails verification.
 - The guide rewrite stays for the last Change of phase 3.
 
@@ -83,5 +83,5 @@ takes the app id.
 Decided by the repository's owner on 2026-12-21 with the approval of the phase 3 design; the
 OpenSpec Change `mas-upgrade` carries it. The Change `mas-verify-bundle` moved verify to the
 bundle on 2026-12-23, when all 21 installed apps read the same version in the mas list and in
-their bundles. Revisit when the mas command gains a noninteractive
-way to upgrade without administrator rights, or when the App Store exposes publish times.
+their bundles. Revisit when the mas command gains a noninteractive way to upgrade without
+administrator rights, or when the App Store exposes publish times.

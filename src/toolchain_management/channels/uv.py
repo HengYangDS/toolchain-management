@@ -108,17 +108,10 @@ def receipt_pins(requirements: list[dict], name: str) -> list[str]:
 
 def census(entries: tuple[dict, ...], run: Runner, fetch: Fetcher) -> list[dict]:
     """Outdated tools with their PyPI upload time and holds."""
-    listing = checked(
-        run(["uv", "tool", "list", "--outdated"], CENSUS_TIMEOUT, None), "uv tool list"
-    )
     folder = tool_dir(run)
     reasons = catalog_holds(entries, normalize_name)
     items = []
-    for line in listing.splitlines():
-        match = OUTDATED_LINE.match(line)
-        if not match:
-            continue
-        name, installed, latest = match.groups()
+    for name, installed, latest in _outdated(run):
         holds = receipt_pins(receipt_requirements(folder, name) or [], name)
         if normalize_name(name) in reasons:
             holds.append(reasons[normalize_name(name)])
@@ -152,17 +145,20 @@ def installed(run: Runner) -> dict[str, str]:
     return parse_tools(checked(run(["uv", "tool", "list"], DEFAULT_TIMEOUT, None), "uv tool list"))
 
 
-def outdated(run: Runner) -> dict[str, str]:
-    """Each outdated tool mapped to the newest version uv reports."""
+def _outdated(run: Runner) -> list[tuple[str, str, str]]:
+    """Each outdated tool with its installed version and the newest one its index has."""
+    # A receipt keeps the exclude-newer of its install, which would hide every later release.
     listing = checked(
-        run(["uv", "tool", "list", "--outdated"], CENSUS_TIMEOUT, None), "uv tool list --outdated"
+        run(["uv", "tool", "list", "--outdated"], CENSUS_TIMEOUT, {"UV_EXCLUDE_NEWER": "0h"}),
+        "uv tool list --outdated",
     )
-    found = {}
-    for line in listing.splitlines():
-        match = OUTDATED_LINE.match(line)
-        if match:
-            found[match[1]] = match[3]
-    return found
+    matches = (OUTDATED_LINE.match(line) for line in listing.splitlines())
+    return [(match[1], match[2], match[3]) for match in matches if match]
+
+
+def outdated(run: Runner) -> dict[str, str]:
+    """Each outdated tool mapped to the newest version its index has."""
+    return {name: latest for name, _, latest in _outdated(run)}
 
 
 def freeze(run: Runner, python: str) -> list[str]:

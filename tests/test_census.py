@@ -266,6 +266,21 @@ class Uv(unittest.TestCase):
         self.assertEqual(repowise["holds"], ["exact pin ==0.64.0"])
         self.assertEqual(repowise["published"], "2026-12-11T14:27:45Z")
 
+    def test_no_receipt_cutoff_hides_a_newer_version(self):
+        """uv applies a receipt's exclude-newer to the listing unless the environment sets one."""
+
+        def run(cmd, timeout, env=None):
+            if list(cmd) == ["uv", "tool", "dir"]:
+                return 0, "/none\n", ""
+            hidden = (env or {}).get("UV_EXCLUDE_NEWER") != "0h"
+            return 0, "" if hidden else "semble v0.9.1 [latest: 0.9.2]\n", ""
+
+        def fetch(url):
+            return {"urls": [{"upload_time_iso_8601": "2026-12-15T07:27:18Z"}]}
+
+        self.assertEqual([item["name"] for item in uv.census((), run, fetch)], ["semble"])
+        self.assertEqual(uv.outdated(run), {"semble": "0.9.2"})
+
 
 class Census(unittest.TestCase):
     def test_a_failing_channel_is_reported_not_raised(self):

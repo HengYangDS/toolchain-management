@@ -45,8 +45,9 @@ class MasHost:
             return 0, "total = 4.00G  used = 0.10G  free = 3.90G", ""
         if cmd[:2] == ["sysctl", "kern.memorystatus_vm_pressure_level"]:
             return 0, "kern.memorystatus_vm_pressure_level: 1", ""
-        if cmd[0] == "pgrep":
-            return (0, "4242\n", "") if self.running and "Taska" in cmd[-1] else (1, "", "")
+        if cmd[0] == "ps":
+            app = f" 4242 {self.plist.parent}/MacOS/Taska\n"
+            return 0, app if self.running else "    1 /sbin/launchd\n", ""
         if cmd[:2] == ["mdutil", "-s"]:
             return 0, "/:\n\tIndexing enabled.\n", ""
         if cmd[:3] == ["mas", "list", "--json"]:

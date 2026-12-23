@@ -130,6 +130,20 @@ class UvWindow(UvCase):
         self.assertEqual(moving, [["alpha", "delta", "beta"], ["beta"]])
         self.assertEqual(self.starts[1], self.starts[0])
 
+    def test_a_named_tool_with_nothing_newer_says_so_under_any_spelling(self):
+        def held(target, latest):
+            listed = f"alpha v1.0.0 [latest: {latest}]\n" if latest else ""
+            self.replies[("uv", "tool", "list", "--outdated")] = (0, listed, "")
+            env = env_for(
+                self.root, {"uv": [{"name": "alpha"}]}, replies=self.replies, writes=self.writes
+            )
+            targets = [target] if target else []
+            return plan.build(env, {"kind": "upgrade", "targets": targets, "packages": []})["held"]
+
+        self.assertEqual(held("uv:Alpha", None), {"uv:Alpha": plan.NOTHING_LISTED})
+        self.assertEqual(held("uv:Alpha", "2.0.0"), {})
+        self.assertEqual(held(None, None), {})
+
     def test_a_held_tool_names_its_reason(self):
         reason = "uv resolves nothing newer under the release age and its other requirements"
         for age, version in ((1, "0.9.0"), (48, "1.0.0")):

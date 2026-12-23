@@ -8,6 +8,7 @@ from pathlib import Path
 
 from plan_fixtures import OLD, env_for
 
+from toolchain_management import apply as applying
 from toolchain_management import plan
 
 
@@ -75,6 +76,14 @@ class OtherChannels(unittest.TestCase):
         ]
         self.assertEqual(digests[0], digests[1])
         self.assertNotEqual(digests[0], digests[2])
+
+    def test_a_named_target_without_an_action_says_why(self):
+        request = {"kind": "upgrade", "targets": ["npm:oh", "npm:other"], "packages": []}
+        built = plan.build(self.npm_env(), request)
+        self.assertEqual([action["key"] for action in built["actions"]], ["npm:oh"])
+        self.assertEqual(built["held"], {"npm:other": plan.NOTHING_LISTED})
+        self.assertIn("  held npm:other: the channel lists no newer version", plan.report(built))
+        self.assertEqual(built["digest"], plan.digest(applying._parts(built)))
 
     def test_npm_refuses_undeclared_and_skips_current(self):
         env = self.npm_env(latest="1.0.0")

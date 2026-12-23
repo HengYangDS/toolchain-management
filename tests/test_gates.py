@@ -292,14 +292,24 @@ class Evaluate(unittest.TestCase):
         cask = action(
             "cask:orca", in_use_paths=[], in_use_lsof=[], app_bundles=["/Applications/Orca.app"]
         )
-        running = gates._app_running(
-            [cask],
-            runner({("pgrep", "-f", r"/Applications/Orca\.app/Contents/"): (0, "5\n6\n", "")}),
+
+        def judge(*lines, code=0):
+            replies = {("ps", "-axo", "pid=,comm="): (code, "\n".join(lines), "")}
+            return gates._app_running([cask], runner(replies))
+
+        running = judge(
+            "    5 /Applications/Orca.app/Contents/MacOS/Orca",
+            "   42 /Applications/Orca.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper",
+            "  700 /Applications/Orca.app.old/Contents/MacOS/Orca",
         )
         self.assertFalse(running["ok"])
         self.assertTrue(running["automatic"])
-        self.assertIn("pid 5 (/Applications/Orca.app)", running["detail"])
-        self.assertTrue(gates._app_running([cask], runner({("pgrep", "-f"): (1, "", "")}))["ok"])
+        self.assertEqual(
+            running["detail"],
+            "running: pid 5 (/Applications/Orca.app), pid 42 (/Applications/Orca.app)",
+        )
+        self.assertTrue(judge("    9 /Users/x/orca/daemon/Orca Agents", "   10 -zsh", "")["ok"])
+        self.assertFalse(judge(code=1)["ok"])
         self.assertTrue(gates._app_running([action()], runner({}))["ok"])
 
     def test_missing_preflight_refuses_memory_and_policy_gates(self):

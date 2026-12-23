@@ -32,7 +32,8 @@ that replaying a receipt without its options loses the receipt's index and link 
   of a tool, global, app or cask the plan does not move leaves it valid (Change `plan-scope`,
   2026-12-23, after `apply` refused three confirmed plans). The names of outdated formulae stay for
   a formula action, because Homebrew's upgrade moves outdated dependents too. Why a uv tool was held is
-  reported and stays out of the digest.
+  reported and stays out of the digest, and so is why any other named target has no action (Change
+  `plan-says-why`, 2026-12-24).
 - Apply re-plans the same request and refuses a stale plan before any gate or action.
   Acknowledgements are named on the command line with `--ack` and one of `in-use`, `proof-bound`,
   `coordinate` or `age`; the age acknowledgement also needs the owner's words

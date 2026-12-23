@@ -14,10 +14,13 @@ from pathlib import Path
 
 from toolchain_management.catalog import Catalog, Policy
 from toolchain_management.process import Fetcher, Poster, Runner
-from toolchain_management.requirements import resolve
+from toolchain_management.requirements import normalize_name, resolve
 
 SUPPORTED = ("uv", "npm", "mise", "pnpm", "go", "mas", "formula", "cask")
 COMPILE_TIMEOUT = 600
+NOTHING_LISTED = (
+    "the channel lists no newer version; it may hide one that is still inside the release age"
+)
 
 
 class PlanError(RuntimeError):
@@ -71,6 +74,17 @@ def parse_target(text: str) -> tuple[str, str]:
     return channel, name
 
 
+def _unanswered(targets: list[str], answered: list[str]) -> dict[str, str]:
+    """A reason for each named target that has neither an action nor a reason of its planner."""
+
+    def same(text: str) -> str:
+        # A uv action carries the installed spelling of the name, not the request's.
+        return normalize_name(text) if text.startswith("uv:") else text
+
+    known = {same(key) for key in answered}
+    return {text: NOTHING_LISTED for text in targets if same(text) not in known}
+
+
 def work_dir(env: Env, request: dict) -> Path:
     return env.state_dir / "plans" / "work" / sha(canonical(request))[:16]
 
@@ -92,6 +106,8 @@ def build(env: Env, request: dict) -> dict:
         raise PlanError(f"unknown request kind {request['kind']!r}")
     # Why a tool was held stays out of the digest: nothing the plan moves rests on it.
     held = observations.pop("held", {})
+    answered = [*held, *(action["key"] for action in actions)]
+    held |= _unanswered(request.get("targets", []), answered)
     parts = {
         "request": request,
         "catalog": catalog_hashes(env.catalog),

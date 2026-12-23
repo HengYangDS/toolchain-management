@@ -50,6 +50,10 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- A plan names each target of the request that does not move, with the reason; before, only uv tools
+  had one, and an npm global whose new version was too young was left out in silence.
+- The `app-running` gate looks at the executable of each process instead of its command line, so a
+  process that only names the app in its arguments no longer refuses the batch.
 - An npm, uv, pnpm, mise or Go upgrade plan holds no action whose target has an older release number.
   npm's own release age could make its latest older than a young installed global, and a yanked uv
   tool could be planned back.

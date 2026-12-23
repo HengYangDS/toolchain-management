@@ -272,14 +272,14 @@ class Uv(unittest.TestCase):
         def run(cmd, timeout, env=None):
             if list(cmd) == ["uv", "tool", "dir"]:
                 return 0, "/none\n", ""
-            hidden = (env or {}).get("UV_EXCLUDE_NEWER") != "0h"
-            return 0, "" if hidden else "semble v0.9.1 [latest: 0.9.2]\n", ""
+            latest = {"0h": "0.9.3", "24h": "0.9.2"}.get((env or {}).get("UV_EXCLUDE_NEWER"))
+            return 0, f"semble v0.9.1 [latest: {latest}]\n" if latest else "", ""
 
         def fetch(url):
             return {"urls": [{"upload_time_iso_8601": "2026-12-15T07:27:18Z"}]}
 
-        self.assertEqual([item["name"] for item in uv.census((), run, fetch)], ["semble"])
-        self.assertEqual(uv.outdated(run), {"semble": "0.9.2"})
+        self.assertEqual([item["latest"] for item in uv.census((), run, fetch)], ["0.9.3"])
+        self.assertEqual(uv.outdated(run, "24h"), {"semble": "0.9.2"})
 
 
 class Census(unittest.TestCase):

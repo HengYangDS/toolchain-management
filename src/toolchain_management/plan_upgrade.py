@@ -103,12 +103,12 @@ def _plan_uv(
     entries = {normalize_name(e["name"]): e for e in env.catalog.entries("uv")}
     folder = uv.tool_dir(env.run)
     listing = uv.installed(env.run)
-    outdated = uv.outdated(env.run)
+    window = f"{env.age_hours}h"
+    outdated = uv.outdated(env.run, window)
     by_key = {normalize_name(n): (n, v) for n, v in listing.items()}
     latest_by_key = {normalize_name(n): v for n, v in outdated.items()}
     if names is None:
         names = sorted(by_key[key][0] for key in latest_by_key if key in entries)
-    window = f"{env.age_hours}h"
     held: dict[str, str] = {}
     seen: set[str] = set()
     for raw in names:
@@ -203,7 +203,7 @@ def _plan_uv(
             # The tool is held: compile again from the receipt's own main requirement.
             moved, target = False, installed
         idle = mapping == new_map
-        if idle:
+        if idle and named:
             nothing = "uv resolves nothing newer for the named packages"
             hold = f"{hold}; {nothing}" if hold else nothing
         if hold:

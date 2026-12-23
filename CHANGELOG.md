@@ -50,8 +50,10 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
-- The census and the plan list a newer uv tool version even when the tool's receipt keeps an older
-  `exclude-newer` cutoff, which made uv hide every later release.
+- A uv tool whose receipt keeps an old `exclude-newer` cutoff is no longer left out of the census and
+  the plan: the census asks uv for the newest release of all, the plan for the newest one past the
+  release age.
+- A held uv tool's reason mentions named packages only when the request names one.
 - Another version of a tool, global, app or cask that a confirmed plan does not move no longer makes
   the plan stale. A plan with a formula action still goes stale when another formula becomes
   outdated, because `brew upgrade` moves outdated dependents too.

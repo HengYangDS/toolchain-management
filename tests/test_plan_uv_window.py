@@ -134,7 +134,11 @@ class UvWindow(UvCase):
         for age, version, reason in (
             (None, "0.9.0", "the upload time of the installed 1.0.0 cannot be read"),
             (1, "0.9.0", "the installed 1.0.0 is younger than the release age"),
-            (48, "1.0.0", "uv resolves nothing newer under the release age and"),
+            (
+                48,
+                "1.0.0",
+                "uv resolves nothing newer under the release age and its other requirements",
+            ),
         ):
             with self.subTest(reason=reason):
                 env = env_for(
@@ -146,6 +150,7 @@ class UvWindow(UvCase):
                 )
                 built = plan.build(env, {"kind": "upgrade", "targets": [], "packages": []})
                 self.assertEqual(built["actions"], [])
+                self.assertEqual(built["held"], {"uv:alpha": reason})
                 self.assertIn(f"held uv:alpha: {reason}", plan.report(built))
                 self.assertEqual(built["digest"], plan.digest(applying._parts(built)))
                 self.assertEqual(built["observations"], {})

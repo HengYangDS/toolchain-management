@@ -111,7 +111,7 @@ def census(entries: tuple[dict, ...], run: Runner, fetch: Fetcher) -> list[dict]
     folder = tool_dir(run)
     reasons = catalog_holds(entries, normalize_name)
     items = []
-    for name, installed, latest in _outdated(run):
+    for name, installed, latest in _outdated(run, "0h"):
         holds = receipt_pins(receipt_requirements(folder, name) or [], name)
         if normalize_name(name) in reasons:
             holds.append(reasons[normalize_name(name)])
@@ -145,20 +145,20 @@ def installed(run: Runner) -> dict[str, str]:
     return parse_tools(checked(run(["uv", "tool", "list"], DEFAULT_TIMEOUT, None), "uv tool list"))
 
 
-def _outdated(run: Runner) -> list[tuple[str, str, str]]:
-    """Each outdated tool with its installed version and the newest one its index has."""
+def _outdated(run: Runner, window: str) -> list[tuple[str, str, str]]:
+    """Each outdated tool with its installed version and the newest one older than `window`."""
     # A receipt keeps the exclude-newer of its install, which would hide every later release.
     listing = checked(
-        run(["uv", "tool", "list", "--outdated"], CENSUS_TIMEOUT, {"UV_EXCLUDE_NEWER": "0h"}),
+        run(["uv", "tool", "list", "--outdated"], CENSUS_TIMEOUT, {"UV_EXCLUDE_NEWER": window}),
         "uv tool list --outdated",
     )
     matches = (OUTDATED_LINE.match(line) for line in listing.splitlines())
     return [(match[1], match[2], match[3]) for match in matches if match]
 
 
-def outdated(run: Runner) -> dict[str, str]:
-    """Each outdated tool mapped to the newest version its index has."""
-    return {name: latest for name, _, latest in _outdated(run)}
+def outdated(run: Runner, window: str) -> dict[str, str]:
+    """Each outdated tool mapped to its newest version older than the release age `window`."""
+    return {name: latest for name, _, latest in _outdated(run, window)}
 
 
 def freeze(run: Runner, python: str) -> list[str]:

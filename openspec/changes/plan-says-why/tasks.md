@@ -1,20 +1,20 @@
 ## 1. The plan
 
-- [x] 1.1 Give each named target without an action a reason in `plan.build`; done when a test over an
-      npm target and a differently spelled uv target reads the reason in the report and an unchanged
-      digest.
+- [x] 1.1 Give each named target without an action a reason in `plan.build`; done when tests over npm, uv
+      and cask targets read the reason in the report and find it outside the digest.
 
 ## 2. The gate
 
-- [x] 2.1 Compare bundles with process executables in the `app-running` gate; done when tests show a
-      refusal for a process in the bundle and a pass for one that only names it in its arguments.
+- [x] 2.1 Tell a process of the app from one that names it in the `app-running` gate; done when tests
+      show a refusal for a program, a script and a loaded file of the bundle, and a pass for a process
+      that only names it in a later argument.
 
 ## 3. Verification
 
 - [x] 3.1 Update the guide, DR-0004, DR-0005 and the changelog; done when none of them describes the old
       behaviour.
 - [x] 3.2 Run `mise run check`; done when the suite, OpenSpec validation and Prettier pass.
-- [ ] 3.3 Have a reviewer who has not seen the Change review the whole diff; done when each finding is
+- [x] 3.3 Have a reviewer who has not seen the Change review the whole diff; done when each finding is
       answered in code or in the design.
 
 ## Workflow follow-up

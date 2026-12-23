@@ -44,7 +44,7 @@ class OtherChannels(unittest.TestCase):
         return env_for(
             self.root,
             {
-                "npm": [{"name": "oh", "allow_scripts": True}, {"name": "other"}],
+                "npm": [{"name": "oh", "allow_scripts": True}, {"name": "other"}, {"name": "gone"}],
                 "mise": [{"name": "npm", "version": "12.2.3"}],
             },
             replies=replies,
@@ -81,14 +81,17 @@ class OtherChannels(unittest.TestCase):
         request = {"kind": "upgrade", "targets": ["npm:oh", "npm:other"], "packages": []}
         built = plan.build(self.npm_env(), request)
         self.assertEqual([action["key"] for action in built["actions"]], ["npm:oh"])
-        self.assertEqual(built["held"], {"npm:other": plan.NOTHING_LISTED})
-        self.assertIn("  held npm:other: the channel lists no newer version", plan.report(built))
-        self.assertEqual(built["digest"], plan.digest(applying._parts(built)))
+        reason = plan.NOTHING_LISTED + plan.MAY_HIDE["npm"]
+        self.assertEqual(built["held"], {"npm:other": reason})
+        self.assertIn(f"  held npm:other: {reason}", plan.report(built))
+        self.assertNotIn(plan.NOTHING_LISTED, plan.canonical(applying._parts(built)))
 
     def test_npm_refuses_undeclared_and_skips_current(self):
         env = self.npm_env(latest="1.0.0")
         with self.assertRaisesRegex(plan.PlanError, "not declared"):
             plan.build(env, {"kind": "upgrade", "targets": ["npm:ghost"], "packages": []})
+        with self.assertRaisesRegex(plan.PlanError, "npm:gone is declared but not installed"):
+            plan.build(env, {"kind": "upgrade", "targets": ["npm:gone"], "packages": []})
         self.assertEqual(
             plan.build(env, {"kind": "upgrade", "targets": ["npm:oh"], "packages": []})["actions"],
             [],

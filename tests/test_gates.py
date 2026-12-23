@@ -1,5 +1,6 @@
 """The gates: swap and pressure readings, tickets, in-use probes, age and acknowledgements."""
 
+import re
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
@@ -288,29 +289,55 @@ class Evaluate(unittest.TestCase):
         }
         self.assertTrue(acked["in-use"]["acked"])
 
+    def judge_apps(self, processes, lsof=(0, "", ""), pgrep=1):
+        """The gate over two cask actions, with pgrep's pattern applied to the command lines."""
+
+        def run(cmd, timeout, env=None):
+            if cmd[0] == "lsof":
+                return lsof
+            self.assertEqual(cmd[:3], ["pgrep", "-a", "-f"])
+            pids = [str(pid) for pid, line in processes.items() if re.search(cmd[3], line)]
+            return (0, "\n".join(pids) + "\n", "") if pids else (pgrep, "", "")
+
+        orca = action("cask:orca", app_bundles=["/Applications/Orca.app"])
+        other = action("cask:x", app_bundles=["/Applications/My App.app", "/Applications/文心.app"])
+        return gates._app_running([orca, other], run)
+
     def test_app_running_refuses_a_running_cask_app(self):
-        cask = action(
-            "cask:orca", in_use_paths=[], in_use_lsof=[], app_bundles=["/Applications/Orca.app"]
-        )
-
-        def judge(*lines, code=0):
-            replies = {("ps", "-axo", "pid=,comm="): (code, "\n".join(lines), "")}
-            return gates._app_running([cask], runner(replies))
-
-        running = judge(
-            "    5 /Applications/Orca.app/Contents/MacOS/Orca",
-            "   42 /Applications/Orca.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper",
-            "  700 /Applications/Orca.app.old/Contents/MacOS/Orca",
+        loaded = "node 9 me txt REG 1,14 1 2 /Applications/Orca.app/Contents/lib/node\n"
+        running = self.judge_apps(
+            {
+                5: "/Applications/Orca.app/Contents/MacOS/Orca --flag",
+                6: "/Applications/My App.app/Contents/Helpers/My Helper",
+                7: "/Applications/文心.app/Contents/MacOS/文心",
+                8: "/bin/bash -l /Applications/Orca.app/Contents/MacOS/watchdog",
+            },
+            lsof=(0, loaded, ""),
         )
         self.assertFalse(running["ok"])
         self.assertTrue(running["automatic"])
         self.assertEqual(
             running["detail"],
-            "running: pid 5 (/Applications/Orca.app), pid 42 (/Applications/Orca.app)",
+            "running: pid 5 (/Applications/Orca.app), pid 6 (/Applications/My App.app), "
+            "pid 7 (/Applications/文心.app), pid 8 (/Applications/Orca.app), "
+            "pid 9 (/Applications/Orca.app)",
         )
-        self.assertTrue(judge("    9 /Users/x/orca/daemon/Orca Agents", "   10 -zsh", "")["ok"])
-        self.assertFalse(judge(code=1)["ok"])
+
+    def test_app_running_passes_a_process_that_only_names_the_app(self):
+        elsewhere = {
+            5: "/Users/x/Library/Application Support/orca/Orca Agents --size=4 "
+            "/Users/x/daemon.js --entry-path /Applications/Orca.app/Contents/Resources/d.js",
+            6: "/Applications/Orca.app.old/Contents/MacOS/Orca",
+            7: "/Backup/Applications/Orca.app/Contents/MacOS/Orca",
+        }
+        self.assertTrue(self.judge_apps(elsewhere)["ok"])
         self.assertTrue(gates._app_running([action()], runner({}))["ok"])
+
+    def test_app_running_refuses_when_a_probe_fails(self):
+        self.assertIn("pgrep failed", self.judge_apps({}, pgrep=2)["detail"])
+        failed = self.judge_apps({}, lsof=(1, "", "no kernel access"))
+        self.assertFalse(failed["ok"])
+        self.assertIn("lsof failed", failed["detail"])
 
     def test_missing_preflight_refuses_memory_and_policy_gates(self):
         catalog = load(

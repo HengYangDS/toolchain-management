@@ -56,7 +56,7 @@ def rows(run: Runner) -> dict[str, list[dict]]:
 
 
 def latest(name: str, run: Runner) -> str:
-    """The newest version mise reports for a tool, whether or not it passes the release age."""
+    """The newest version mise offers for a tool; it skips one still inside the release age."""
     out = checked(run(["mise", "latest", name], DEFAULT_TIMEOUT, None), f"mise latest {name}")
     lines = [line.strip() for line in out.splitlines() if line.strip()]
     if not lines:

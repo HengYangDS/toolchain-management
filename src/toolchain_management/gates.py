@@ -242,16 +242,23 @@ def _in_use(actions: list[dict], acks: frozenset[str], run: Runner) -> dict:
 def _app_running(actions: list[dict], run: Runner) -> dict:
     bundles = [bundle for action in actions for bundle in action.get("app_bundles", [])]
     found: dict[int, str] = {}
-    if bundles:
-        # The executable, not the command line: another process may name the bundle in an argument.
-        code, out, err = run(["ps", "-axo", "pid=,comm="], 30, None)
-        if code != 0:
-            return _result("app-running", False, True, f"ps failed: {err.strip() or code}")
-        for line in out.splitlines():
-            pid, _, path = line.strip().partition(" ")
-            for bundle in bundles:
-                if path.strip().startswith(bundle + "/Contents/"):
-                    found[int(pid)] = bundle
+    for bundle in bundles:
+        # The program or the script it was started with; a later argument may only name the app.
+        started = "^([^ ]+ (-[^ ]+ )*)?" + re.escape(bundle + "/Contents/")
+        code, out, err = run(["pgrep", "-a", "-f", started], 30, None)
+        if code == 0:
+            for part in out.split():
+                if part.isdigit():
+                    found.setdefault(int(part), bundle)
+        elif code != 1:
+            return _result(
+                "app-running", False, True, f"pgrep failed for {bundle}: {err.strip() or code}"
+            )
+    loaded, error = lsof_loaded(bundles, run)
+    if error:
+        return _result("app-running", False, True, error)
+    for pid, bundle in loaded:
+        found.setdefault(pid, bundle)
     if not found:
         return _result("app-running", True, True, "no cask app is running")
     listed = ", ".join(f"pid {pid} ({bundle})" for pid, bundle in sorted(found.items()))

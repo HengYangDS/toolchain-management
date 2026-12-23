@@ -169,6 +169,23 @@ class HomebrewPlan(unittest.TestCase):
         with self.assertRaisesRegex(plan.PlanError, "pinned in Homebrew at 1.0"):
             plan.build(env, {"kind": "upgrade", "targets": ["formula:pinny"], "packages": []})
 
+    def test_a_named_cask_outside_outdated(self):
+        def named(installed):
+            info = json.dumps({"casks": [{"token": "orca", "installed": installed}]})
+            env = self.env(
+                extra={
+                    ("brew", "outdated", "--json=v2"): (0, "{}", ""),
+                    ("brew", "info", "--json=v2", "--cask", "orca"): (0, info, ""),
+                }
+            )
+            return plan.build(env, {"kind": "upgrade", "targets": ["cask:orca"], "packages": []})
+
+        self.assertEqual(
+            named("1.4.0")["held"], {"cask:orca": plan.NOTHING_LISTED + plan.MAY_HIDE["cask"]}
+        )
+        with self.assertRaisesRegex(plan.PlanError, "cask:orca is declared but not installed"):
+            named(None)
+
     def test_formula_probes_every_installed_keg(self):
         outdated = {"formulae": [OUTDATED["formulae"][0]], "casks": []}
         outdated["formulae"][0] = {**outdated["formulae"][0], "installed_versions": ["1.6", "1.7"]}

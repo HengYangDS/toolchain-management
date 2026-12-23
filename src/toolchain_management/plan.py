@@ -18,9 +18,11 @@ from toolchain_management.requirements import normalize_name, resolve
 
 SUPPORTED = ("uv", "npm", "mise", "pnpm", "go", "mas", "formula", "cask")
 COMPILE_TIMEOUT = 600
-NOTHING_LISTED = (
-    "the channel lists no newer version; it may hide one that is still inside the release age"
-)
+NOTHING_LISTED = "the channel lists no newer version"
+MAY_HIDE = {
+    **dict.fromkeys(("uv", "npm", "mise"), "; it hides any that is still inside the release age"),
+    "cask": "; Homebrew may leave out an app that updates itself",
+}
 
 
 class PlanError(RuntimeError):
@@ -82,7 +84,11 @@ def _unanswered(targets: list[str], answered: list[str]) -> dict[str, str]:
         return normalize_name(text) if text.startswith("uv:") else text
 
     known = {same(key) for key in answered}
-    return {text: NOTHING_LISTED for text in targets if same(text) not in known}
+    return {
+        text: NOTHING_LISTED + MAY_HIDE.get(parse_target(text)[0], "")
+        for text in targets
+        if same(text) not in known
+    }
 
 
 def work_dir(env: Env, request: dict) -> Path:

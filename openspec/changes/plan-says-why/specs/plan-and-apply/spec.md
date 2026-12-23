@@ -4,12 +4,18 @@
 
 A plan report SHALL name every target of the request that has no action, with a reason. A target
 whose planner gives no reason of its own SHALL be reported as having no newer version listed by its
-channel. The reasons SHALL be kept in the plan file and SHALL NOT be part of the digest.
+channel. The reasons SHALL be kept in the plan file and SHALL NOT be part of the digest. A named
+npm global, formula or cask that is declared but not installed SHALL be refused.
 
 #### Scenario: npm hides a version inside the release age
 
 - **WHEN** a plan names `npm:beta` and npm lists no newer version of it
 - **THEN** the report prints `held npm:beta` with the reason, beside the actions of the other targets
+
+#### Scenario: A named cask is not installed
+
+- **WHEN** a plan names a declared cask that Homebrew has not installed
+- **THEN** the plan is refused with "declared but not installed"
 
 #### Scenario: A plan without named targets
 
@@ -20,10 +26,11 @@ channel. The reasons SHALL be kept in the plan file and SHALL NOT be part of the
 
 ### Requirement: The app-running gate refuses a running cask app
 
-The `app-running` gate SHALL refuse a cask action without acknowledgement when `ps -axo pid=,comm=`
-lists a process whose executable path starts with `<bundle>/Contents/` for any bundle the action
-names, naming the pids. A process that names the bundle only in its arguments SHALL NOT refuse it.
-The gate SHALL refuse when `ps` fails.
+The `app-running` gate SHALL refuse a cask action without acknowledgement, naming the pids, when for
+any bundle the action names a process was started with a program, or with a script after any options
+of its interpreter, under `<bundle>/Contents/`, or has a loaded text file under the bundle. It SHALL
+use `pgrep -a -f` and `lsof -nP -d txt` and SHALL refuse when either fails. A process that names the
+bundle only in a later argument SHALL NOT refuse it.
 
 #### Scenario: A cask app is running
 

@@ -45,6 +45,8 @@ def _plan_homebrew(
                 if found.get("pinned"):
                     pin = found.get("pinned_version") or found["installed_versions"][-1]
                     raise PlanError(f"{kind}:{raw} is pinned in Homebrew at {pin}; unpin it first")
+                if not found.get("installed"):
+                    raise PlanError(f"{kind}:{raw} is declared but not installed")
             continue
         installed = record["installed_versions"][-1]
         if record.get("pinned"):

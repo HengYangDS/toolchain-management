@@ -280,6 +280,8 @@ def _plan_npm(env: Env, names: list[str] | None, observations: dict, actions: li
         entry = entries.get(raw)
         if entry is None:
             raise PlanError(f"npm:{raw} is not declared in the catalog")
+        if raw not in installed:
+            raise PlanError(f"npm:{raw} is declared but not installed")
         record = outdated.get(raw)
         if not record or not record.get("latest"):
             continue

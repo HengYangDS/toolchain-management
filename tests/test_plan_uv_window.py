@@ -140,7 +140,8 @@ class UvWindow(UvCase):
             targets = [target] if target else []
             return plan.build(env, {"kind": "upgrade", "targets": targets, "packages": []})["held"]
 
-        self.assertEqual(held("uv:Alpha", None), {"uv:Alpha": plan.NOTHING_LISTED})
+        reason = plan.NOTHING_LISTED + plan.MAY_HIDE["uv"]
+        self.assertEqual(held("uv:Alpha", None), {"uv:Alpha": reason})
         self.assertEqual(held("uv:Alpha", "2.0.0"), {})
         self.assertEqual(held(None, None), {})
 

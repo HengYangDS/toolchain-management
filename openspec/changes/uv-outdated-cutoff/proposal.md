@@ -7,9 +7,10 @@ applies each tool's own receipt cutoff, and both receipts hold `exclude-newer =
 
 ## What Changes
 
-- The census and the plan ask uv for outdated tools with `UV_EXCLUDE_NEWER=0h`, so no receipt's
-  cutoff hides a release. The census then judges the age, and the plan resolves under the release
-  age as before.
+- The census asks uv for outdated tools with `UV_EXCLUDE_NEWER=0h` and judges the age of what it
+  lists. The plan asks with the release age, which also replaces the receipt's cutoff.
+- A held tool's reason mentions named packages only when the request names one, which `plan-scope`
+  got wrong.
 
 ## Capabilities
 
@@ -23,5 +24,6 @@ None.
 
 ## Impact
 
-`channels/uv.py`, its tests and the changelog. A plan without a target can name more held uv tools,
-because uv now reports releases younger than the release age.
+`channels/uv.py`, `plan_upgrade.py`, their tests, the upgrade guide and the changelog. The census shows
+only a tool's newest release, so a tool with a ready version and a younger one above it is shown as
+too young; the plan still moves it to the ready one.

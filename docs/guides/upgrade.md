@@ -80,7 +80,7 @@ brew outdated --cask --greedy --verbose
 ```
 
 ```bash
-uv tool list --outdated
+UV_EXCLUDE_NEWER=0h uv tool list --outdated
 ```
 
 ```bash

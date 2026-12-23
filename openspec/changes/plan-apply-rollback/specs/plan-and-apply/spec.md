@@ -9,9 +9,9 @@ plan and said yes.
 
 ### Requirement: Plan observes the host and changes nothing
 
-`toolchain plan upgrade [CHANNEL:NAME ...] [--package NAME]...` SHALL observe the uv, npm and
-mise channels the request names, or every declared tool of those channels when it names none,
-build the actions, and write the plan to `<state_dir>/plans/<digest>.json`. It SHALL NOT change
+`toolchain plan upgrade [CHANNEL:NAME ...] [--package NAME]...` SHALL observe the channels the
+request names, or every declared tool of every channel it covers when it names none, build the
+actions, and write the plan to `<state_dir>/plans/<digest>.json`. It SHALL NOT change
 host software or the catalog.
 
 #### Scenario: An outdated npm global is planned
@@ -162,7 +162,7 @@ actions by itself.
 
 ### Requirement: Catalog follow-up is reported, not written
 
-When an action changes a value the catalog declares (a mise entry pinned to an exact version),
+When an action changes a value the catalog declares, such as a mise entry pinned to an exact version,
 apply SHALL print the catalog edit for the session to land and SHALL NOT write the governed
 repository.
 

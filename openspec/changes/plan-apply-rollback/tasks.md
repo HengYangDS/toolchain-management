@@ -53,9 +53,10 @@
       pass.
 - [x] 7.2 Have a reviewer who has not seen the Change review the whole diff; done when each
       finding is answered in code or in this design (reported 2026-12-19; answers in the design).
-- [ ] 7.3 Rehearse one upgrade and its rollback on this host through `plan` and `apply` for uv
+- [x] 7.3 Rehearse one upgrade and its rollback on this host through `plan` and `apply` for uv
       (a pinned tool), npm and mise; done when each rollback restores the saved receipt or config
-      byte for byte and the evidence is named in the handoff.
+      byte for byte and the evidence is named in the handoff (uv and npm 2026-12-19, mise 2026-12-23;
+      the design names the mise candidate as staged).
 
 ## Workflow follow-up
 

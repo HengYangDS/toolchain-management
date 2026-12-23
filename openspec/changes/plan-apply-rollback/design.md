@@ -136,3 +136,15 @@ Findings not fixed, with their reason:
 - A receipt id to the second can collide for two applies in the same second; apply also cannot
   tell a changed line ending from a changed file in an unchanged check. Neither arises at the
   one-person, one-apply-at-a-time load of this host.
+
+## Closeout (2026-12-23)
+
+- mise had no newer release for four days after the uv and npm rehearsals. On 2026-12-23 the owner
+  approved staging the candidate: the global `architecture-publisher` was set to 0.29.0, the release
+  before the current one, and `plan` and `apply` then upgraded it to 0.30.0 and rolled it back. The
+  global `config.toml` after the rollback was byte-identical to the one saved before the upgrade, and
+  after the return to `latest` it was byte-identical to the one before the rehearsal. Receipts
+  `20261223T103428Z-e90e7e15` and `20261223T103440Z-dd65948d`. Both versions are real releases; only
+  the moment of the candidate was arranged.
+- Changes of phase 3 landed before this one was archived, so two requirements here were brought up to
+  date: the channels a plan covers, and the catalog follow-up, which uv has as well.

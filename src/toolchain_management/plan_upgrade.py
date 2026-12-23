@@ -39,14 +39,14 @@ def _upgrade(env: Env, request: dict, work: Path, observations: dict, actions: l
     if wanted["mas"] != []:
         from toolchain_management.plan_mas import _plan_mas
 
-        _plan_mas(env, wanted["mas"], observations, actions)
+        _plan_mas(env, wanted["mas"], actions)
     if wanted["formula"] != [] or wanted["cask"] != []:
         from toolchain_management.plan_homebrew import _plan_homebrew
 
         if wanted["formula"] != []:
-            _plan_homebrew(env, "formula", wanted["formula"], observations, actions)
+            _plan_homebrew(env, "formula", wanted["formula"], actions)
         if wanted["cask"] != []:
-            _plan_homebrew(env, "cask", wanted["cask"], observations, actions)
+            _plan_homebrew(env, "cask", wanted["cask"], actions)
 
 
 def _publish(
@@ -82,6 +82,16 @@ def _notes(publish_note: str | None, advisory_note: str | None, extra: list[str]
     return [text for text in (publish_note, advisory_note, *extra) if text]
 
 
+def _resolved(new_map: dict[str, str], tool: str, name: str) -> str:
+    """The version `uv pip compile` for `tool` pinned `name` to."""
+    line = new_map.get(name, "")
+    if not line.startswith(f"{name}=="):
+        raise PlanError(
+            f"uv pip compile for {tool} resolved {line or 'nothing'}, not {name}==<version>"
+        )
+    return line.split("==", 1)[1]
+
+
 def _plan_uv(
     env: Env,
     names: list[str] | None,
@@ -99,6 +109,7 @@ def _plan_uv(
     if names is None:
         names = sorted(by_key[key][0] for key in latest_by_key if key in entries)
     window = f"{env.age_hours}h"
+    held: dict[str, str] = {}
     seen: set[str] = set()
     for raw in names:
         key = normalize_name(raw)
@@ -142,7 +153,7 @@ def _plan_uv(
         main_at = next(
             (i for i, r in enumerate(requirements) if normalize_name(r.get("name", "")) == key), 0
         )
-        hold = False
+        hold = ""
         while True:
             moving = ([key] if moved else []) + (moves_with if moved else []) + named
             texts = [requirement_text(r) for r in requirements]
@@ -170,30 +181,31 @@ def _plan_uv(
                         f"not {key}=={target}"
                     )
                 break
-            resolved = new_map.get(key, "")
-            if not resolved.startswith(f"{key}=="):
-                raise PlanError(
-                    f"uv pip compile for {installed_name} resolved {resolved or 'nothing'}, "
-                    f"not {key}==<version>"
-                )
-            version = resolved.split("==", 1)[1]
+            version = _resolved(new_map, installed_name, key)
             if version != installed:
                 installed_published, _ = _publish(
                     uv.pypi_upload_time, env.fetch, installed_name, installed
                 )
-                if _age_ok(installed_published, env.now, env.age_hours) is not True:
-                    hold = True
+                old_enough = _age_ok(installed_published, env.now, env.age_hours)
+                if old_enough:
+                    target = version
+                    main = uv.main_requirement(installed_name, entry, target)
                     break
-                target = version
-                main = uv.main_requirement(installed_name, entry, target)
-                break
+                hold = (
+                    f"the upload time of the installed {installed} cannot be read"
+                    if old_enough is None
+                    else f"the installed {installed} is younger than the release age"
+                )
+            else:
+                hold = "no newer version has passed the release age"
             if not named:
-                hold = True
                 break
-            # The window holds the tool: compile again from the receipt's own main requirement.
-            moved = False
-            target = installed
+            # The tool is held: compile again from the receipt's own main requirement.
+            hold, moved, target = "", False, installed
+        if not hold and mapping == new_map:
+            hold = "no named package has a newer version past the release age"
         if hold:
+            held[f"uv:{installed_name}"] = hold
             continue
         closure = [
             {"name": n, "from": uv.version(mapping.get(n)), "to": uv.version(new_map.get(n))}
@@ -208,17 +220,11 @@ def _plan_uv(
         moved_pins = {}
         for i in carried:
             name = normalize_name(requirements[i]["name"])
-            resolved = new_map.get(name, "")
-            if not resolved.startswith(f"{name}=="):
-                raise PlanError(
-                    f"uv pip compile for {installed_name} resolved {resolved or 'nothing'}, "
-                    f"not {name}==<version>"
-                )
             moved_pins[name] = uv.main_requirement(
-                requirements[i]["name"], requirements[i], resolved.split("==", 1)[1]
+                requirements[i]["name"], requirements[i], _resolved(new_map, installed_name, name)
             )
         followup = uv.catalog_followup(
-            entry, installed_name, main, target, requirements, main_at, moved_pins, env.catalog.root
+            entry, installed_name, main, requirements, main_at, moved_pins, env.catalog.root
         )
         command = uv.upgrade_command(
             tool,
@@ -261,6 +267,8 @@ def _plan_uv(
             "notes": _notes(publish_note, advisory_note, extra),
         }
         actions.append(action)
+    if held:
+        observations["held"] = held
 
 
 def _plan_npm(env: Env, names: list[str] | None, observations: dict, actions: list[dict]) -> None:
@@ -269,7 +277,7 @@ def _plan_npm(env: Env, names: list[str] | None, observations: dict, actions: li
     installed = npm.installed(executable, env.run)
     prefix = npm.prefix(executable, env.run)
     entries = {e["name"]: e for e in env.catalog.entries("npm")}
-    observations["npm"] = {"executable": executable, "prefix": prefix, "installed": installed}
+    observations["npm"] = {"executable": executable, "prefix": prefix}
     if names is None:
         names = sorted(n for n in outdated if n in entries)
     seen: set[str] = set()
@@ -320,10 +328,7 @@ def _plan_pnpm(
     entries = {e["name"]: e for e in env.catalog.entries("pnpm")}
     listing = pnpm.listing(env.run)
     bin_folder = pnpm.bin_dir(env.run)
-    observations["pnpm"] = {
-        "bin_dir": bin_folder,
-        "installed": {name: entry["version"] for name, entry in listing.items()},
-    }
+    observations["pnpm"] = {"bin_dir": bin_folder}
     services: dict[str, bool] = {}
     if names is None:
         names = sorted(entries)
@@ -472,8 +477,7 @@ def _plan_mise(env: Env, names: list[str] | None, observations: dict, actions: l
 def _plan_go(env: Env, names: list[str] | None, observations: dict, actions: list[dict]) -> None:
     entries = {e["name"]: e for e in env.catalog.entries("go")}
     folder = go.bin_dir(env.run)
-    installed_obs: dict[str, str] = {}
-    observations["go"] = {"bin_dir": folder, "installed": installed_obs}
+    observations["go"] = {"bin_dir": folder}
     if names is None:
         names = sorted(entries)
     proxy: str | None = None
@@ -491,7 +495,6 @@ def _plan_go(env: Env, names: list[str] | None, observations: dict, actions: lis
         if recorded is None or recorded[1].startswith("("):
             raise PlanError(f"go:{raw}: the installed binary records no released module version")
         module, installed = recorded
-        installed_obs[raw] = installed
         try:
             proxy = proxy or go.proxy(env.run)
             target, published = go.latest(env.fetch, proxy, module)

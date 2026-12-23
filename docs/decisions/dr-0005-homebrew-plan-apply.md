@@ -32,6 +32,9 @@ and adds read-only ownership discovery to `status`; this Change is its first.
   `HOMEBREW_NO_AUTO_UPDATE=1`, `HOMEBREW_NO_ENV_HINTS=1` and `HOMEBREW_NO_INSTALL_CLEANUP=1`. A
   formula pinned by Homebrew is a hold: an explicit target is refused naming the pin, and a
   whole-channel plan skips it.
+- The publish time of an item is when the version Homebrew offers here reached its tap. It comes
+  from the newest commit to the file as of `tap_git_head`, the tap commit Homebrew's metadata names;
+  a later commit belongs to a later version (Change `plan-scope`, 2026-12-23).
 - A cask action names its `/Applications` bundles, read from Homebrew's cask info and the
   cask entry's `apps`; a formula action names its keg under Homebrew's cellar. Verify reads the
   installed version back and, for a cask, checks each bundle exists.

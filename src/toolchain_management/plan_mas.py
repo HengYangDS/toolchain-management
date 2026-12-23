@@ -1,10 +1,10 @@
-"""App Store upgrade planner for `toolchain plan`: observations and actions for mas."""
+"""App Store upgrade planner for `toolchain plan`: one action per outdated app."""
 
 from toolchain_management.channels import mas
 from toolchain_management.plan import Env, PlanError
 
 
-def _plan_mas(env: Env, names: list[str] | None, observations: dict, actions: list[dict]) -> None:
+def _plan_mas(env: Env, names: list[str] | None, actions: list[dict]) -> None:
     entries = {e["name"]: e for e in env.catalog.entries("mas")}
     if names is None:
         names = sorted(entries)
@@ -18,11 +18,6 @@ def _plan_mas(env: Env, names: list[str] | None, observations: dict, actions: li
         )
     installed = mas.installed(env.run)
     pending = mas.outdated(env.run)
-    observations["mas"] = {
-        "installed": {app_id: r.get("version") for app_id, r in sorted(installed.items())},
-        "outdated": {app_id: r.get("newVersion") for app_id, r in sorted(pending.items())},
-        "spotlight": enabled,
-    }
     seen: set[str] = set()
     for raw in names:
         if raw in seen:

@@ -14,12 +14,10 @@ def _plan_homebrew(
     env: Env,
     kind: str,
     names: list[str] | None,
-    observations: dict,
     actions: list[dict],
 ) -> None:
     entries = {entry["name"]: entry for entry in env.catalog.entries(kind)}
     records = homebrew.outdated(env.run)[kind]
-    observations[kind] = {"outdated": [record["name"] for record in records]}
     by_name: dict[str, dict] = {}
     for record in records:
         by_name.setdefault(record["name"], record)

@@ -80,9 +80,9 @@ def census(
         sources = _sources(run, kind, flag, key, [entry["name"] for entry in entries])
         for entry in entries:
             item = _candidate(entry, kind, reasons[kind])
-            tap, path = sources.get(entry["name"], (None, None))
+            tap, path, head = sources.get(entry["name"], (None, None, None))
             if tap and path:
-                lookups.append((item, tap_repo(tap), path))
+                lookups.append((item, tap_repo(tap), path, head))
             else:
                 item["note"] = "publish time not read: no tap source path"
             items.append(item)
@@ -98,7 +98,9 @@ def _sources(run: Runner, kind: str, flag: str, key: str, names: list[str]) -> d
         for record in json.loads(info).get(kind, []):
             # brew outdated names a third-party formula by its full name (tap/name).
             for name in {record[key], record.get(f"full_{key}") or record[key]}:
-                sources[name] = (record.get("tap"), record.get("ruby_source_path"))
+                sources[name] = tuple(
+                    record.get(field) for field in ("tap", "ruby_source_path", "tap_git_head")
+                )
     return sources
 
 
@@ -119,9 +121,14 @@ def tap_repo(tap: str) -> str:
     return TAPS.get(tap) or "{}/homebrew-{}".format(*tap.split("/", 1))
 
 
-def tap_arrival(gh: Callable[[str], object], repo: str, path: str) -> str:
-    """When the newest commit to path reached the tap: its pull request's merge, else the commit."""
-    commits = gh(f"repos/{repo}/commits?path={urllib.parse.quote(path)}&per_page=1")
+def tap_arrival(gh: Callable[[str], object], repo: str, path: str, head: str | None) -> str:
+    """When the version brew knows reached the tap: its pull request's merge, else the commit.
+
+    `head` is the tap commit brew's metadata was read from; a later commit to path is another
+    version.
+    """
+    at = f"&sha={head}" if head else ""
+    commits = gh(f"repos/{repo}/commits?path={urllib.parse.quote(path)}&per_page=1{at}")
     commit = commits[0]  # type: ignore[index]
     pulls = gh(f"repos/{repo}/commits/{commit['sha']}/pulls")
     merged = [pr["merged_at"] for pr in pulls if pr.get("merged_at")]  # type: ignore[union-attr]
@@ -230,12 +237,12 @@ def cask_claims(record: dict, entry: dict | None) -> list[str]:
 
 
 def publish_time(run: Runner, gh: Callable[[str], object], kind: str, name: str) -> str:
-    """When the newest version of one formula or cask reached its tap."""
+    """When the version brew offers of one formula or cask reached its tap."""
     record = info(run, kind, name)
     tap, path = record.get("tap"), record.get("ruby_source_path")
     if not tap or not path:
         raise RuntimeError(f"no tap source path for {name}")
-    return tap_arrival(gh, tap_repo(tap), path)
+    return tap_arrival(gh, tap_repo(tap), path, record.get("tap_git_head"))
 
 
 def upgrade_command(kind: str, name: str) -> list[str]:

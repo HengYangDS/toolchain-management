@@ -1,11 +1,13 @@
 """Plan builders for uv: the release-age window's edge cases, named-package moves and rollback."""
 
 import json
+from datetime import timedelta
 from pathlib import Path
 
-from plan_fixtures import UvCase, env_for
+from plan_fixtures import NOW, UvCase, env_for
 from support import toml_value
 
+from toolchain_management import apply as applying
 from toolchain_management import plan
 
 
@@ -65,6 +67,85 @@ class UvWindow(UvCase):
         self.assertEqual(command[4], "alpha[mcp]==1.0.0")
         self.assertEqual(command[command.index("--with") + 1], "beta==1.1.0")
         self.assertTrue(any("moves only the named packages" in n for n in action["notes"]))
+
+    def fetch_age(self, hours):
+        """A PyPI whose every release is `hours` old; None when it does not answer."""
+
+        def fetch(url):
+            if hours is None:
+                raise OSError("offline")
+            uploaded = (NOW - timedelta(hours=hours)).isoformat()
+            return {"urls": [{"upload_time_iso_8601": uploaded}]}
+
+        return fetch
+
+    def plan_named(self, tool_versions, beta="1.0.0", named="beta", age=48, moves_with=()):
+        """Plan `--package <named>` while each compile resolves alpha to the next version given."""
+        versions = iter(tool_versions)
+        self.starts = []
+
+        def compile(cmd):
+            self.commands.append(list(cmd))
+            pins = Path(cmd[cmd.index("-o") + 1])
+            self.starts.append(pins.read_text(encoding="utf-8"))
+            pins.write_text(f"beta=={beta}\nalpha=={next(versions)}\n", encoding="utf-8")
+            return 0, "", ""
+
+        env = env_for(
+            self.root,
+            {"uv": [{"name": "alpha", "extras": ["mcp"], "moves_with": list(moves_with)}]},
+            replies=self.replies,
+            writes={("uv", "pip", "compile"): compile},
+            fetch=self.fetch_age(age),
+        )
+        return plan.build(env, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": [named]})
+
+    def test_nothing_is_reinstalled_when_the_window_holds_the_named_package_too(self):
+        for named in ("beta", "alpha"):
+            with self.subTest(named=named):
+                built = self.plan_named(["1.0.0", "1.0.0"], named=named)
+                self.assertEqual(built["actions"], [])
+                self.assertIn("held uv:alpha: no named package", plan.report(built))
+
+    def test_a_named_package_moves_while_the_installed_upload_time_is_unread(self):
+        built = self.plan_named(["0.9.0", "1.0.0"], beta="1.1.0", age=None)
+        (action,) = built["actions"]
+        self.assertEqual((action["from"], action["to"]), ("1.0.0", "1.0.0"))
+        self.assertEqual(action["closure"], [{"name": "beta", "from": "1.0.0", "to": "1.1.0"}])
+
+    def test_a_named_package_is_refused_when_its_compile_would_move_the_tool(self):
+        with self.assertRaisesRegex(plan.PlanError, "resolved alpha==0.9.0, not alpha==1.0.0"):
+            self.plan_named(["0.9.0", "0.9.0"], beta="1.1.0", age=1)
+
+    def test_only_the_named_package_may_move_in_the_second_compile(self):
+        frozen = "beta==1.0.0\nalpha==1.0.0\ndelta==1.0.0\n"
+        self.replies[("uv", "pip", "freeze")] = (0, frozen, "")
+        self.plan_named(["1.0.0", "1.0.0"], beta="1.1.0", moves_with=["delta"])
+        moving = [
+            [cmd[i + 1] for i, word in enumerate(cmd) if word == "-P"] for cmd in self.commands[-2:]
+        ]
+        self.assertEqual(moving, [["alpha", "delta", "beta"], ["beta"]])
+        self.assertEqual(self.starts[1], self.starts[0])
+
+    def test_a_held_tool_names_its_reason(self):
+        for age, version, reason in (
+            (None, "0.9.0", "the upload time of the installed 1.0.0 cannot be read"),
+            (1, "0.9.0", "the installed 1.0.0 is younger than the release age"),
+            (48, "1.0.0", "no newer version has passed the release age"),
+        ):
+            with self.subTest(reason=reason):
+                env = env_for(
+                    self.root,
+                    {"uv": [{"name": "alpha"}]},
+                    replies=self.replies,
+                    writes=self.compile_pins(version),
+                    fetch=self.fetch_age(age),
+                )
+                built = plan.build(env, {"kind": "upgrade", "targets": [], "packages": []})
+                self.assertEqual(built["actions"], [])
+                self.assertIn(f"held uv:alpha: {reason}", plan.report(built))
+                self.assertEqual(built["digest"], plan.digest(applying._parts(built)))
+                self.assertEqual(built["observations"], {})
 
     def test_named_package_pinned_by_a_range_keeps_its_range(self):
         self.receipt.write_text(

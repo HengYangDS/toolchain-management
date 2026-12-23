@@ -50,6 +50,12 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- A confirmed plan goes stale only when something it moves changes: the digest no longer covers
+  which other software is installed or outdated.
+- A Homebrew publish time is that of the version Homebrew offers, not of a later version that has
+  since reached the tap.
+- A uv plan holds no action when its compile changes nothing, moves a named `--package` while the
+  tool is held for any reason, and names each held tool with its reason.
 - An App Store upgrade is verified from the app bundle's `Info.plist` instead of mas's list,
   which gave no version for an app just upgraded, so a completed upgrade no longer stops the
   batch as `verify_failed`. A plan is refused when mas names no path for the app.

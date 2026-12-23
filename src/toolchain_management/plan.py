@@ -90,13 +90,15 @@ def build(env: Env, request: dict) -> dict:
         _rollback(env, request, work, observations, actions)
     else:
         raise PlanError(f"unknown request kind {request['kind']!r}")
+    # Why a tool was held stays out of the digest: nothing the plan moves rests on it.
+    held = observations.pop("held", {})
     parts = {
         "request": request,
         "catalog": catalog_hashes(env.catalog),
         "observations": observations,
         "actions": actions,
     }
-    return {**parts, "digest": digest(parts)}
+    return {**parts, "held": held, "digest": digest(parts)}
 
 
 def plan_path(env: Env, digest_hex: str) -> Path:
@@ -122,6 +124,8 @@ def report(plan: dict, path: Path | None = None) -> str:
     actions = plan["actions"]
     if not actions:
         lines.append("Nothing to do.")
+    for key, reason in plan["held"].items():
+        lines.append(f"  held {key}: {reason}")
     for action in actions:
         line = f"  {action['kind']} {action['key']}: {action['from']} -> {action['to']}"
         if action.get("requested") and action["requested"] != action["to"]:

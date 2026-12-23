@@ -78,6 +78,16 @@ class MasChannel(unittest.TestCase):
         self.assertTrue(any("no rollback is offered" in n for n in action["notes"]))
         self.assertTrue(any("release age does not apply" in n for n in action["notes"]))
 
+    def test_another_app_does_not_make_the_plan_stale(self):
+        request = {"kind": "upgrade", "targets": ["mas:Taska"], "packages": []}
+        moved = {**WPS, "version": "99"}
+        other = self.mas_env(
+            installed=(TASKA, moved), outdated=(*self.pending(), {**moved, "newVersion": "100"})
+        )
+        self.assertEqual(
+            plan.build(self.mas_env(), request)["digest"], plan.build(other, request)["digest"]
+        )
+
     def test_mas_up_to_date_and_refusals(self):
         env = self.mas_env()
         built = plan.build(env, {"kind": "upgrade", "targets": [], "packages": []})

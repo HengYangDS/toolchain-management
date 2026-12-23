@@ -81,6 +81,7 @@ class Homebrew(unittest.TestCase):
                 {
                     "name": "ffmpeg",
                     "tap": "homebrew/core",
+                    "tap_git_head": "f00d",
                     "ruby_source_path": "Formula/f/ffmpeg.rb",
                 }
             ]
@@ -88,7 +89,8 @@ class Homebrew(unittest.TestCase):
         calls = []
 
         def gh(path):
-            if path.startswith("repos/Homebrew/homebrew-core/commits?path=Formula/f/ffmpeg.rb"):
+            if "commits?path=Formula/f/ffmpeg.rb" in path:
+                self.assertTrue(path.endswith("&per_page=1&sha=f00d"), path)
                 return [{"sha": "abc", "commit": {"committer": {"date": "2026-12-10T00:00:00Z"}}}]
             self.assertEqual(path, "repos/Homebrew/homebrew-core/commits/abc/pulls")
             return [{"merged_at": None}, {"merged_at": "2026-12-11T15:05:42Z"}]

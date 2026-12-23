@@ -1,5 +1,6 @@
 """Plan builders for Homebrew formulae and casks, and the Homebrew helpers, with a fake host."""
 
+import copy
 import json
 import tempfile
 import unittest
@@ -187,8 +188,46 @@ class HomebrewPlan(unittest.TestCase):
             [a["key"] for a in built["actions"]],
             ["formula:can1357/tap/omp", "formula:jq", "cask:orca", "cask:win"],
         )
+
+    def digest(self, targets, outdated=OUTDATED):
+        extra = {("brew", "outdated", "--json=v2"): (0, json.dumps(outdated), "")}
+        request = {"kind": "upgrade", "targets": targets, "packages": []}
+        return plan.build(self.env(extra=extra), request)["digest"]
+
+    def test_only_what_a_plan_moves_makes_it_stale(self):
+        other, target = copy.deepcopy(OUTDATED), copy.deepcopy(OUTDATED)
+        other["formulae"][2]["current_version"] = "1.2"
+        other["casks"].append(
+            {"name": "new", "installed_versions": ["1.0"], "current_version": "1.1"}
+        )
+        other["formulae"].append(
+            {"name": "wget", "installed_versions": ["1.0"], "current_version": "1.1"}
+        )
+        target["formulae"][0]["current_version"] = "1.9"
+        self.assertEqual(self.digest(["formula:jq"]), self.digest(["formula:jq"], other))
+        self.assertNotEqual(self.digest(["formula:jq"]), self.digest(["formula:jq"], target))
+        self.assertNotEqual(self.digest([]), self.digest([], other))
+
+    def test_the_publish_time_is_read_at_the_tap_commit_brew_knows(self):
+        paths = []
+
+        def gh_at(path):
+            paths.append(path)
+            return gh(path)
+
+        info = {**JQ_INFO, "tap_git_head": "f00d"}
+        extra = {
+            ("brew", "info", "--json=v2", "--formula", "jq"): (
+                0,
+                json.dumps({"formulae": [info]}),
+                "",
+            )
+        }
+        env = self.env(extra=extra, gh_fn=gh_at)
+        plan.build(env, {"kind": "upgrade", "targets": ["formula:jq"], "packages": []})
         self.assertEqual(
-            built["observations"]["formula"]["outdated"], ["jq", "pinny", "can1357/tap/omp"]
+            paths[0],
+            "repos/Homebrew/homebrew-core/commits?path=Formula/j/jq.rb&per_page=1&sha=f00d",
         )
 
     def test_refusals(self):

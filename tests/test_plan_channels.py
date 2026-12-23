@@ -19,7 +19,7 @@ class OtherChannels(unittest.TestCase):
     def tearDown(self):
         self.folder.cleanup()
 
-    def npm_env(self, latest="2.0.0"):
+    def npm_env(self, latest="2.0.0", other="1.0.0"):
         replies = {
             ("mise", "which", "npm"): (0, "/opt/mise/npm\n", ""),
             ("/opt/mise/npm", "outdated"): (
@@ -30,7 +30,7 @@ class OtherChannels(unittest.TestCase):
             ("/opt/mise/npm", "ls"): (
                 0,
                 json.dumps(
-                    {"dependencies": {"oh": {"version": "1.0.0"}, "npm": {"version": "11"}}}
+                    {"dependencies": {"oh": {"version": "1.0.0"}, "other": {"version": other}}}
                 ),
                 "",
             ),
@@ -66,6 +66,15 @@ class OtherChannels(unittest.TestCase):
             action["in_use_paths"], ["/opt/homebrew/lib/node_modules/oh", "/opt/homebrew/bin/oh"]
         )
         self.assertEqual(env.catalog.entries("mise")[0]["name"], "npm")
+
+    def test_another_npm_global_does_not_make_the_plan_stale(self):
+        request = {"kind": "upgrade", "targets": ["npm:oh"], "packages": []}
+        digests = [
+            plan.build(self.npm_env(**moved), request)["digest"]
+            for moved in ({}, {"other": "1.1.0"}, {"latest": "2.0.1"})
+        ]
+        self.assertEqual(digests[0], digests[1])
+        self.assertNotEqual(digests[0], digests[2])
 
     def test_npm_refuses_undeclared_and_skips_current(self):
         env = self.npm_env(latest="1.0.0")

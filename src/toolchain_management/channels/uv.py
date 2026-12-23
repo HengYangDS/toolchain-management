@@ -394,7 +394,6 @@ def catalog_followup(
     entry: dict,
     name: str,
     main: str,
-    target: str,
     requirements: list[dict],
     main_at: int,
     moved_pins: dict[str, str],

@@ -142,17 +142,23 @@ def receipt_path(folder: Path, name: str) -> Path:
 
 
 def receipt_python(tool: dict) -> str | None:
-    """The receipt's python while it is an executable file; otherwise uv chooses its default."""
+    """The receipt's python while usable: a request such as `3.12`, or an executable file."""
     path = tool.get("python")
-    if isinstance(path, str) and path and Path(path).is_file() and os.access(path, os.X_OK):
+    if not isinstance(path, str) or not path.strip():
+        return None
+    if not Path(path).is_absolute():
+        return path
+    if Path(path).is_file() and os.access(path, os.X_OK):
         return path
     return None
 
 
 def dropped_python(tool: dict) -> str | None:
-    """The receipt's python when it was recorded but no longer usable."""
+    """The receipt's recorded absolute python path when it is no longer usable."""
     path = tool.get("python")
-    return path if isinstance(path, str) and path and receipt_python(tool) is None else None
+    if isinstance(path, str) and Path(path).is_absolute() and receipt_python(tool) is None:
+        return path
+    return None
 
 
 def installed(run: Runner) -> dict[str, str]:

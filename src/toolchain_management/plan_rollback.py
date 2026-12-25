@@ -112,7 +112,8 @@ def _uv_rollback(env: Env, folder: Path, item: dict, work: Path, key: str) -> di
     extra = []
     if dropped := uv.dropped_python(tool):
         extra.append(
-            f"the saved receipt's python {dropped} is gone; uv chooses its default interpreter"
+            f"the saved receipt's python {dropped} is not an executable file; "
+            "uv chooses its default interpreter"
         )
     if not tool.get("constraints"):
         extra.append(

@@ -50,9 +50,11 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
-- A uv upgrade or rollback passes the receipt's `python` as `--python` only while that interpreter
-  exists. When it is gone, uv chooses its default interpreter and the action's notes say so; before,
-  a receipt pointing at a removed Homebrew Cellar path stopped the plan at its first action.
+- A uv upgrade or rollback passes the receipt's `python` as `--python` while it is usable: a
+  version request such as `3.12` as recorded, or an absolute path while it is an executable file.
+  When a recorded path is not an executable file, uv chooses its default interpreter and the
+  action's notes say so;
+  before, a receipt pointing at a removed Homebrew Cellar path stopped the plan at its first action.
 - A plan names each target of the request that does not move, with the reason; before, only uv tools
   had one, and an npm global whose new version was too young was left out in silence.
 - A named npm global, formula or cask that is declared but not installed is refused, as in the other

@@ -173,6 +173,18 @@ class UvHelpers(unittest.TestCase):
             self.assertEqual(uv.dropped_python({"python": str(plain)}), str(plain))
             self.assertIsNone(uv.receipt_python({"python": tmp}))
             self.assertEqual(uv.dropped_python({"python": tmp}), tmp)
+        for request in ("3.12", "3.13", "cpython@3.14"):
+            self.assertEqual(uv.receipt_python({"python": request}), request)
+            self.assertIsNone(uv.dropped_python({"python": request}))
+        requested = {"requirements": [{"name": "alpha"}], "python": "3.12"}
+        upgrade_request = uv.upgrade_command(
+            requested, {}, "alpha", "alpha==2.0.0", "/pins.txt", None, "24h"
+        )
+        self.assertEqual(upgrade_request[upgrade_request.index("--python") + 1], "3.12")
+        replay_request = uv.replay_command(requested, {}, None, None)
+        self.assertEqual(replay_request[replay_request.index("--python") + 1], "3.12")
+        self.assertIsNone(uv.receipt_python({"python": " "}))
+        self.assertEqual(uv.receipt_python({"python": "~/py"}), "~/py")
         self.assertIsNone(uv.receipt_python({"python": "/nonexistent/python3.14"}))
         self.assertEqual(
             uv.dropped_python({"python": "/nonexistent/python3.14"}), "/nonexistent/python3.14"

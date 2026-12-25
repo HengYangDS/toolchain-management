@@ -438,7 +438,7 @@ uv = [
   { name = "markitdown", extras = ["docx", "outlook", "pdf", "pptx", "xls", "xlsx"], spec = "==0.1.10", hold = "its receipt's constraints hold it; moves like a pinned tool" },
   { name = "mlx-audio", spec = "==0.6.13" },
   { name = "mlx-vlm", spec = "==0.8.6" },
-  { name = "openevolve", spec = "==0.4.1" },
+  { name = "openevolve", spec = "==0.4.2" },
   { name = "playwright", spec = "==1.66.1" },
   { name = "rdt-cli" },
   { name = "repowise", extras = ["litellm"], spec = "==0.65.0" },

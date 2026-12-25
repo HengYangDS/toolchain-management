@@ -1,7 +1,9 @@
 """Channel helper tests for plan: uv flags and commands, npm and mise helpers, OSV query."""
 
 import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from plan_fixtures import OLD, fake_run
 
@@ -148,6 +150,45 @@ class UvHelpers(unittest.TestCase):
         self.assertEqual(
             reordered,
             ["uv", "tool", "install", "--force", "alpha==1.0.0", "--with", "gamma"],
+        )
+        gone = uv.upgrade_command(
+            {"requirements": [{"name": "alpha"}], "python": "/nonexistent/python3.14"},
+            {},
+            "alpha",
+            "alpha==2.0.0",
+            "/pins.txt",
+            None,
+            "24h",
+        )
+        self.assertNotIn("--python", gone)
+        with tempfile.TemporaryDirectory() as tmp:
+            interpreter = Path(tmp) / "python3"
+            interpreter.write_text("#!/bin/sh\n", encoding="utf-8")
+            interpreter.chmod(0o755)
+            self.assertEqual(uv.receipt_python({"python": str(interpreter)}), str(interpreter))
+            self.assertEqual(uv.dropped_python({"python": str(interpreter)}), None)
+            plain = Path(tmp) / "plain"
+            plain.write_text("", encoding="utf-8")
+            self.assertIsNone(uv.receipt_python({"python": str(plain)}))
+            self.assertEqual(uv.dropped_python({"python": str(plain)}), str(plain))
+            self.assertIsNone(uv.receipt_python({"python": tmp}))
+            self.assertEqual(uv.dropped_python({"python": tmp}), tmp)
+        self.assertIsNone(uv.receipt_python({"python": "/nonexistent/python3.14"}))
+        self.assertEqual(
+            uv.dropped_python({"python": "/nonexistent/python3.14"}), "/nonexistent/python3.14"
+        )
+        self.assertIsNone(uv.receipt_python({}))
+        self.assertIsNone(uv.dropped_python({}))
+        self.assertIsNone(uv.receipt_python({"python": 3}))
+        self.assertIsNone(uv.dropped_python({"python": 3}))
+        self.assertNotIn(
+            "--python",
+            uv.replay_command(
+                {"requirements": [{"name": "alpha"}], "python": "/nonexistent/python3.14"},
+                {},
+                None,
+                None,
+            ),
         )
         self.assertTrue(uv.exact_pin("==1.2.3"))
         self.assertFalse(uv.exact_pin("<2"))

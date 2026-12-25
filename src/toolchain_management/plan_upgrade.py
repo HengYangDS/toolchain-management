@@ -209,6 +209,10 @@ def _plan_uv(
         extra = []
         if not moved:
             extra.append("moves only the named packages; the tool stays at " + str(installed))
+        if dropped := uv.dropped_python(tool):
+            extra.append(
+                f"the receipt's python {dropped} is gone; uv chooses its default interpreter"
+            )
         moved_pins = {}
         for i in carried:
             name = normalize_name(requirements[i]["name"])

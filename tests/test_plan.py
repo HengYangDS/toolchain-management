@@ -296,6 +296,68 @@ class UvPlan(UvCase):
         with self.assertRaisesRegex(plan.PlanError, "cannot be read"):
             plan.build(env, {"kind": "rollback", "receipt": "nope"})
 
+    def test_missing_receipt_python_leaves_the_choice_to_uv(self):
+        gone = "/nonexistent/Cellar/python@3.14/3.14.10/bin/python3.14"
+        self.receipt.write_text(
+            "[tool]\nrequirements = "
+            + toml_value([{"name": "alpha", "specifier": "==1.0.0"}])
+            + f'\npython = "{gone}"\n[tool.options]\nlink-mode = "clone"\n',
+            encoding="utf-8",
+        )
+        env = env_for(
+            self.root,
+            {"uv": [{"name": "alpha"}]},
+            replies=self.replies,
+            writes=self.compile_pins("2.0.0"),
+        )
+        action = plan.build(env, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})[
+            "actions"
+        ][0]
+        self.assertNotIn("--python", action["commands"][0])
+        self.assertTrue(any(gone in note and "uv chooses" in note for note in action["notes"]))
+
+    def test_rollback_without_the_recorded_python_compares_pins_not_receipt_bytes(self):
+        state = self.root / "state"
+        folder = state / "receipts" / "r3"
+        (folder / "before" / "uv" / "alpha").mkdir(parents=True)
+        gone = "/nonexistent/Cellar/python@3.14/3.14.10/bin/python3.14"
+        saved = (
+            "[tool]\nrequirements = "
+            + toml_value([{"name": "alpha", "specifier": "==1.0.0"}])
+            + f'\npython = "{gone}"\n'
+        )
+        (folder / "before" / "uv" / "alpha" / "uv-receipt.toml").write_text(saved, encoding="utf-8")
+        (folder / "before" / "uv" / "alpha" / "freeze.txt").write_text(
+            "alpha==1.0.0\n", encoding="utf-8"
+        )
+        (folder / "receipt.json").write_text(
+            json.dumps(
+                {
+                    "id": "r3",
+                    "status": "ok",
+                    "actions": [
+                        {
+                            "channel": "uv",
+                            "name": "alpha",
+                            "from": "1.0.0",
+                            "to": "2.0.0",
+                            "status": "ok",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        env = env_for(
+            self.root, {"uv": [{"name": "alpha"}]}, replies=self.replies, writes=self.writes
+        )
+        action = plan.build(env, {"kind": "rollback", "receipt": "r3"})["actions"][0]
+        self.assertNotIn("--python", action["commands"][0])
+        self.assertTrue(any(gone in note and "uv chooses" in note for note in action["notes"]))
+        self.assertNotIn("receipt_sha256", action["verify"])
+        self.assertEqual(action["verify"]["requirement"], "alpha==1.0.0")
+        self.assertEqual(action["verify"]["pins_sha256"], plan.sha("alpha==1.0.0"))
+
     def test_unpinned_receipt_rollback_says_it_cannot_be_byte_exact(self):
         state = self.root / "state"
         folder = state / "receipts" / "r2"

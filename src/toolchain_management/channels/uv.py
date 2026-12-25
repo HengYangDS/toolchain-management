@@ -1,6 +1,7 @@
 """uv tools, read from `uv tool list` and each tool's receipt."""
 
 import json
+import os
 import re
 import tomllib
 from pathlib import Path
@@ -140,6 +141,20 @@ def receipt_path(folder: Path, name: str) -> Path:
     return folder / name / "uv-receipt.toml"
 
 
+def receipt_python(tool: dict) -> str | None:
+    """The receipt's python while it is an executable file; otherwise uv chooses its default."""
+    path = tool.get("python")
+    if isinstance(path, str) and path and Path(path).is_file() and os.access(path, os.X_OK):
+        return path
+    return None
+
+
+def dropped_python(tool: dict) -> str | None:
+    """The receipt's python when it was recorded but no longer usable."""
+    path = tool.get("python")
+    return path if isinstance(path, str) and path and receipt_python(tool) is None else None
+
+
 def installed(run: Runner) -> dict[str, str]:
     """Every installed tool's version, from `uv tool list`."""
     return parse_tools(checked(run(["uv", "tool", "list"], DEFAULT_TIMEOUT, None), "uv tool list"))
@@ -265,8 +280,9 @@ def replay_command(
         cmd += ["--constraints", constraints]
     if overrides:
         cmd += ["--overrides", overrides]
-    if tool.get("python"):
-        cmd += ["--python", str(tool["python"])]
+    python = receipt_python(tool)
+    if python:
+        cmd += ["--python", python]
     return cmd + option_flags(options)
 
 
@@ -306,8 +322,9 @@ def upgrade_command(
     ]
     if overrides:
         cmd += ["--overrides", overrides]
-    if tool.get("python"):
-        cmd += ["--python", str(tool["python"])]
+    python = receipt_python(tool)
+    if python:
+        cmd += ["--python", python]
     return cmd + option_flags(options, replace_newer=window)
 
 

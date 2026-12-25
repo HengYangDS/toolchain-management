@@ -6,6 +6,7 @@ from pathlib import Path
 
 from toolchain_management.channels import go, homebrew, mise, npm, pnpm, uv
 from toolchain_management.plan import Env, PlanError, sha
+from toolchain_management.requirements import normalize_name, requirement_text
 
 
 def _rollback(env: Env, request: dict, work: Path, observations: dict, actions: list[dict]) -> None:
@@ -109,11 +110,41 @@ def _uv_rollback(env: Env, folder: Path, item: dict, work: Path, key: str) -> di
     current_text = receipt_file.read_text(encoding="utf-8") if receipt_file.is_file() else ""
     current_freeze = uv.freeze(env.run, uv.tool_python(tools_folder, name))
     extra = []
+    if dropped := uv.dropped_python(tool):
+        extra.append(
+            f"the saved receipt's python {dropped} is gone; uv chooses its default interpreter"
+        )
     if not tool.get("constraints"):
         extra.append(
             "the saved receipt has no constraints; replay resolves the newest versions of "
             "whatever its requirement does not pin"
         )
+    if uv.receipt_python(tool):
+        verify = {
+            "installed": item.get("from"),
+            "receipt_sha256": sha(saved_text),
+            "freeze_sha256": sha(saved_freeze),
+            "name": name,
+            "folder": str(tools_folder),
+        }
+    else:
+        # Without the recorded python uv writes its own choice into the receipt, so compare the
+        # requirement and the pins instead of the receipt bytes.
+        main = next(
+            (
+                r
+                for r in tool.get("requirements", [])
+                if normalize_name(r.get("name", "")) == normalize_name(name)
+            ),
+            None,
+        )
+        verify = {
+            "installed": item.get("from"),
+            "requirement": requirement_text(main) if main else None,
+            "pins_sha256": sha("\n".join(saved_freeze.splitlines())),
+            "name": name,
+            "folder": str(tools_folder),
+        }
     return {
         "channel": "uv",
         "kind": "rollback",
@@ -122,13 +153,7 @@ def _uv_rollback(env: Env, folder: Path, item: dict, work: Path, key: str) -> di
         "from": item.get("to"),
         "to": item.get("from"),
         "commands": [uv.replay_command(tool, options, constraints, overrides, name)],
-        "verify": {
-            "installed": item.get("from"),
-            "receipt_sha256": sha(saved_text),
-            "freeze_sha256": sha(saved_freeze),
-            "name": name,
-            "folder": str(tools_folder),
-        },
+        "verify": verify,
         "in_use_paths": [str(tools_folder / name)],
         "before": {
             "files": {

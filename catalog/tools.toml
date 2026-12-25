@@ -310,6 +310,7 @@ casks = [
   { name = "grok-bot", desc = "AI teammates that work across your apps and tools" },
   { name = "grok-build", desc = "Extensible coding agent for the terminal" },
   { name = "grok-build-app", desc = "Write, edit, and chat about your code with AI" },
+  { name = "hermes-conduit", desc = "Desktop client for Hermes Agent" },
   { name = "hermes-desktop", desc = "Native desktop app for Hermes Agent" },
   { name = "hammerspoon", desc = "Desktop automation application" },
   { name = "homebrew-app", desc = "Homebrew's official GUI" },

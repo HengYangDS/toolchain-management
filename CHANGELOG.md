@@ -50,6 +50,12 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- The repository runs ETHOS 0.3.0-beta.1: `.config/mise/config.toml` declares it in place of
+  0.2.0, and native `mise lock` holds it with the same three platforms. `openspec/config.yaml`
+  gains the paradigm's shared design rule on derived measures and protected outcomes. The
+  third-party tools move to the latest stable releases the 24-hour age admits: uv 0.14.0,
+  ruff 0.17.8, node 26.15.1; `uv.lock` moves pygments to 2.21.1. No requirement of a
+  specification changes (`skip_specs`).
 - A uv upgrade or rollback passes the receipt's `python` as `--python` while it is usable: a
   version request such as `3.12` as recorded, or an absolute path while it is an executable file.
   When a recorded path is not an executable file, uv chooses its default interpreter and the

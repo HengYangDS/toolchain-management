@@ -78,6 +78,14 @@ def gh_json(path: str, runner: Runner = run) -> object:
     return json.loads(checked(runner(["gh", "api", path], NET_TIMEOUT, NO_PROMPT), "gh api"))
 
 
+def parse_json(text: str, what: str) -> object:
+    """Parse JSON a command printed; an invalid answer is a failed command, named."""
+    try:
+        return json.loads(text)
+    except ValueError as error:
+        raise RuntimeError(f"{what} returned invalid JSON: {error}") from error
+
+
 def checked(result: Result, what: str) -> str:
     """Stdout of a command that must succeed; raise with its stderr or exit code otherwise."""
     code, out, err = result

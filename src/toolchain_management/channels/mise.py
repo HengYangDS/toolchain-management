@@ -6,16 +6,16 @@ from collections.abc import Callable
 from pathlib import Path
 
 from toolchain_management.channels import compare
-from toolchain_management.process import DEFAULT_TIMEOUT, Fetcher, Runner, checked
+from toolchain_management.process import DEFAULT_TIMEOUT, Fetcher, Runner, checked, parse_json
 
 
 def reconcile(entries: tuple[dict, ...], run: Runner) -> dict:
-    data = global_rows(run)
+    data = rows(run)
     mismatches = []
     for entry in entries:
-        rows = [row for row in data.get(entry["name"], []) if row.get("installed", True)]
-        if rows:
-            difference = _difference(entry, rows)
+        found = [row for row in data.get(entry["name"], []) if row.get("installed", True)]
+        if found:
+            difference = _difference(entry, found)
             if difference:
                 mismatches.append(difference)
     installed = sorted(
@@ -46,21 +46,17 @@ def _difference(entry: dict, rows: list[dict]) -> dict | None:
 # --- Plan, apply and rollback -------------------------------------------------------------
 
 
-def global_rows(run: Runner) -> dict[str, list[dict]]:
+def rows(run: Runner) -> dict[str, list[dict]]:
     """Every global tool's rows, listed from the root directory, where no project or home config
     can shadow a global tool the caller's directory also pins."""
-    return json.loads(
+    return parse_json(
         checked(
             run(["mise", "-C", "/", "ls", "--global", "--json"], DEFAULT_TIMEOUT, None),
             "mise ls",
         )
-        or "{}"
+        or "{}",
+        "mise ls",
     )
-
-
-def rows(run: Runner) -> dict[str, list[dict]]:
-    """Every global tool's rows, from `mise -C / ls --global --json`."""
-    return global_rows(run)
 
 
 def latest(name: str, run: Runner) -> str:
@@ -78,12 +74,13 @@ def use_command(name: str, version: str) -> list[str]:
 
 def global_config(run: Runner) -> Path:
     """The global config file mise writes, listed from the home directory to skip project files."""
-    files = json.loads(
+    files = parse_json(
         checked(
             run(["mise", "-C", str(Path.home()), "config", "ls", "--json"], DEFAULT_TIMEOUT, None),
             "mise config ls",
         )
-        or "[]"
+        or "[]",
+        "mise config ls",
     )
     for item in files:
         if item.get("tools"):

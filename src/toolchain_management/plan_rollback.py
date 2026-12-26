@@ -8,6 +8,11 @@ from toolchain_management.channels import go, homebrew, mise, npm, pnpm, uv
 from toolchain_management.plan import Env, PlanError, sha
 from toolchain_management.requirements import normalize_name, requirement_text
 
+NO_ROLLBACK = {
+    "cask": "Homebrew keeps no previous copy of a cask's app bundle",
+    "mas": "the App Store keeps no previous version",
+}
+
 
 def _rollback(env: Env, request: dict, work: Path, observations: dict, actions: list[dict]) -> None:
     receipt_id = request.get("receipt", "")
@@ -41,8 +46,8 @@ def _rollback_action(
         return _pnpm_rollback(env, item, work, key, observations)
     if channel == "go":
         return _go_rollback(env, item, key, observations)
-    if channel == "mas":
-        raise PlanError(f"no rollback offered for {key}: the App Store keeps no previous version")
+    if channel in NO_ROLLBACK:
+        raise PlanError(f"no rollback offered for {key}: {NO_ROLLBACK[channel]}")
     if channel in ("formula", "cask"):
         return _homebrew_rollback(item, key)
     raise PlanError(f"no rollback for channel {channel!r}")
@@ -50,10 +55,6 @@ def _rollback_action(
 
 def _homebrew_rollback(item: dict, key: str) -> dict:
     name = item["name"]
-    if item["channel"] == "cask":
-        raise PlanError(
-            f"no rollback offered for {key}: Homebrew keeps no previous copy of a cask's app bundle"
-        )
     state = item.get("state") or {}
     keg = state.get("keg")
     if not keg:
@@ -89,7 +90,10 @@ def _uv_rollback(env: Env, folder: Path, item: dict, work: Path, key: str) -> di
     before = folder / "before" / "uv" / name
     saved_text = (before / "uv-receipt.toml").read_text(encoding="utf-8")
     saved_freeze = (before / "freeze.txt").read_text(encoding="utf-8")
-    saved = tomllib.loads(saved_text)
+    try:
+        saved = tomllib.loads(saved_text)
+    except ValueError as error:
+        raise PlanError(f"the saved uv-receipt.toml of {name} cannot be read: {error}") from error
     tool = saved.get("tool", {})
     options = tool.get("options", {})
     work.mkdir(parents=True, exist_ok=True)

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from toolchain_management import advisories
-from toolchain_management.channels import go, mise, moves_back, npm, pnpm, uv
+from toolchain_management.channels import go, homebrew, mise, moves_back, npm, pnpm, uv
 from toolchain_management.plan import SUPPORTED, Env, PlanError, parse_target, sha
 from toolchain_management.process import Fetcher
 from toolchain_management.requirements import normalize_name, requirement_text
@@ -43,10 +43,11 @@ def _upgrade(env: Env, request: dict, work: Path, observations: dict, actions: l
     if wanted["formula"] != [] or wanted["cask"] != []:
         from toolchain_management.plan_homebrew import _plan_homebrew
 
+        records = homebrew.outdated(env.run)
         if wanted["formula"] != []:
-            _plan_homebrew(env, "formula", wanted["formula"], observations, actions)
+            _plan_homebrew(env, "formula", wanted["formula"], observations, actions, records)
         if wanted["cask"] != []:
-            _plan_homebrew(env, "cask", wanted["cask"], observations, actions)
+            _plan_homebrew(env, "cask", wanted["cask"], observations, actions, records)
 
 
 def _publish(
@@ -133,7 +134,10 @@ def _plan_uv(
         if not receipt_file.is_file():
             raise PlanError(f"uv:{raw} has no uv-receipt.toml")
         text = receipt_file.read_text(encoding="utf-8")
-        receipt = tomllib.loads(text)
+        try:
+            receipt = tomllib.loads(text)
+        except ValueError as error:
+            raise PlanError(f"uv:{raw} has an unreadable uv-receipt.toml: {error}") from error
         tool = receipt.get("tool", {})
         options = tool.get("options", {})
         python = uv.tool_python(folder, installed_name)
@@ -151,8 +155,11 @@ def _plan_uv(
                 named.append(pkg)
         requirements = tool.get("requirements", [])
         main_at = next(
-            (i for i, r in enumerate(requirements) if normalize_name(r.get("name", "")) == key), 0
+            (i for i, r in enumerate(requirements) if normalize_name(r.get("name", "")) == key),
+            None,
         )
+        if main_at is None:
+            raise PlanError(f"uv:{raw} has no requirement of its own in its uv-receipt.toml")
         hold = ""
         while True:
             moving = ([key] if moved else []) + (moves_with if moved else []) + named
@@ -270,7 +277,7 @@ def _plan_uv(
 
 def _plan_npm(env: Env, names: list[str] | None, observations: dict, actions: list[dict]) -> None:
     executable = npm.executable(env.catalog.entries("mise"), env.run)
-    outdated = npm.outdated(executable, env.run)
+    outdated = npm.outdated(executable, env.run, npm.NO_AGE_ENV)
     installed = npm.installed(executable, env.run)
     prefix = npm.prefix(executable, env.run)
     entries = {e["name"]: e for e in env.catalog.entries("npm")}

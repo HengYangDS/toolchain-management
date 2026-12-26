@@ -10,12 +10,14 @@ from toolchain_management.channels import (
     moves_back,
     published_or_note,
 )
-from toolchain_management.process import DEFAULT_TIMEOUT, Fetcher, Runner, checked
+from toolchain_management.process import DEFAULT_TIMEOUT, Fetcher, Runner, checked, parse_json
 
 CENSUS_TIMEOUT = 180
 # npm's global prefix always holds npm itself: it is the channel's runtime, not a declared global.
 RUNTIME = "npm"
 RUNTIME_HOLD = "the npm channel's runtime; it moves with whatever installs it"
+# The census and the planner ask npm for every newer release and judge the age themselves.
+NO_AGE_ENV = {"npm_config_min_release_age": "0"}
 
 
 def executable(mise_entries: tuple[dict, ...], run: Runner) -> str:
@@ -52,7 +54,7 @@ def outdated(npm: str, run: Runner, env: dict[str, str] | None = None) -> dict[s
     code, out, err = run([npm, "outdated", "-g", "--json"], CENSUS_TIMEOUT, env)
     if code not in (0, 1):  # npm outdated exits 1 when anything is outdated
         raise RuntimeError(err.strip() or f"npm outdated exited {code}")
-    data = json.loads(out or "{}")
+    data = parse_json(out or "{}", "npm outdated")
     if not isinstance(data, dict):
         raise RuntimeError("npm outdated returned no package map")
     _refuse_error(data)
@@ -65,7 +67,7 @@ def outdated(npm: str, run: Runner, env: dict[str, str] | None = None) -> dict[s
 
 def census(entries: tuple[dict, ...], npm: str, run: Runner, fetch: Fetcher) -> list[dict]:
     """Outdated globals with their registry publish time and holds."""
-    data = outdated(npm, run, {"npm_config_min_release_age": "0"})
+    data = outdated(npm, run, NO_AGE_ENV)
     reasons = catalog_holds(entries, str) | {RUNTIME: RUNTIME_HOLD}
     items = []
     for name, entry in sorted(data.items()):

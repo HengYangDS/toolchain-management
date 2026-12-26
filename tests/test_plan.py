@@ -162,6 +162,24 @@ class UvPlan(UvCase):
         noted = plan.build(failing, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
         self.assertTrue(any("advisory query failed" in n for n in noted["actions"][0]["notes"]))
 
+    def test_unreadable_receipt_is_refused(self):
+        self.receipt.write_text("[tool\n", encoding="utf-8")
+        env = env_for(
+            self.root, {"uv": [{"name": "alpha"}]}, replies=self.replies, writes=self.writes
+        )
+        with self.assertRaisesRegex(plan.PlanError, "unreadable uv-receipt.toml"):
+            plan.build(env, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
+
+    def test_receipt_without_the_tools_own_requirement_is_refused(self):
+        self.receipt.write_text(
+            "[tool]\nrequirements = " + toml_value([{"name": "beta"}]) + "\n", encoding="utf-8"
+        )
+        env = env_for(
+            self.root, {"uv": [{"name": "alpha"}]}, replies=self.replies, writes=self.writes
+        )
+        with self.assertRaisesRegex(plan.PlanError, "no requirement of its own"):
+            plan.build(env, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
+
     def test_newest_younger_than_age_waits_with_no_action(self):
         env = env_for(
             self.root,

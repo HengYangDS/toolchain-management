@@ -279,9 +279,7 @@ def _app_running(actions: list[dict], run: Runner) -> dict:
 def _proof_bound(policy: Policy, actions: list[dict], acks: frozenset[str]) -> dict:
     if policy.preflight is None:
         return _result("proof-bound", False, False, "policy.toml declares no preflight")
-    bound = [
-        (a["key"], a["key"]) for a in actions if a["key"] in policy.preflight.proof_bound_tools
-    ]
+    bound = [a["key"] for a in actions if a["key"] in policy.preflight.proof_bound_tools]
     if not bound:
         return _result("proof-bound", True, False, "no proof-bound tool moves")
     directory = resolve(policy.preflight.host_admission_dir, Path.cwd())

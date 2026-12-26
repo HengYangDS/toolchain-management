@@ -4,12 +4,14 @@ import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from plan_fixtures import OLD, env_for
 
 from toolchain_management import apply as applying
 from toolchain_management import plan, plan_upgrade
+from toolchain_management.channels import npm
 
 
 class OtherChannels(unittest.TestCase):
@@ -78,7 +80,7 @@ class OtherChannels(unittest.TestCase):
         request = {"kind": "upgrade", "targets": ["npm:oh", "npm:other"], "packages": []}
         built = plan.build(self.npm_env(), request)
         self.assertEqual([action["key"] for action in built["actions"]], ["npm:oh"])
-        reason = plan.NOTHING_LISTED + plan.MAY_HIDE["npm"]
+        reason = plan.NOTHING_LISTED
         self.assertEqual(built["held"], {"npm:other": reason})
         self.assertIn(f"  held npm:other: {reason}", plan.report(built))
         self.assertNotIn(plan.NOTHING_LISTED, plan.canonical(applying._parts(built)))
@@ -88,6 +90,33 @@ class OtherChannels(unittest.TestCase):
         actions: list[dict] = []
         plan_upgrade._plan_npm(env, None, {}, actions)
         self.assertEqual([action["key"] for action in actions], ["npm:oh"])
+
+    def test_npm_plan_asks_npm_for_every_release_and_lists_a_young_target(self):
+        env = self.npm_env()
+        inner, seen = env.run, []
+
+        def run(cmd, timeout, env_vars=None):
+            if list(cmd[1:]) == ["outdated", "-g", "--json"]:
+                seen.append(dict(env_vars or {}))
+                if (env_vars or {}).get("npm_config_min_release_age") != "0":
+                    return 1, json.dumps({"oh": {"current": "1.0.0", "latest": "1.9.0"}}), ""
+            return inner(cmd, timeout, env_vars)
+
+        built = plan.build(
+            replace(env, run=run), {"kind": "upgrade", "targets": ["npm:oh"], "packages": []}
+        )
+        self.assertEqual(seen, [npm.NO_AGE_ENV])
+        (action,) = built["actions"]
+        self.assertEqual(
+            (action["key"], action["to"], action["published"]), ("npm:oh", "2.0.0", OLD)
+        )
+
+    def test_invalid_npm_outdated_json_is_a_command_error(self):
+        def run(cmd, timeout, env=None):
+            return 1, "npm warn something\n{", ""
+
+        with self.assertRaisesRegex(RuntimeError, "npm outdated returned invalid JSON"):
+            npm.outdated("/opt/mise/npm", run)
 
     def test_npm_refuses_undeclared_and_skips_current(self):
         env = self.npm_env(latest="1.0.0")

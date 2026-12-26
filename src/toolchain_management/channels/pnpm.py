@@ -5,7 +5,7 @@ import os
 import urllib.parse
 
 from toolchain_management.channels import compare
-from toolchain_management.process import DEFAULT_TIMEOUT, Fetcher, Runner, checked
+from toolchain_management.process import DEFAULT_TIMEOUT, Fetcher, Runner, checked, parse_json
 
 PNPM = "pnpm"
 
@@ -13,7 +13,7 @@ PNPM = "pnpm"
 def listing(run: Runner) -> dict[str, dict]:
     """Each installed global's version and package folder, from pnpm's global list."""
     out = checked(run([PNPM, "ls", "-g", "--depth=0", "--json"], DEFAULT_TIMEOUT, None), "pnpm ls")
-    data = json.loads(out or "[]")
+    data = parse_json(out or "[]", "pnpm ls")
     blocks = data if isinstance(data, list) else [data]
     found: dict[str, dict] = {}
     for block in blocks:

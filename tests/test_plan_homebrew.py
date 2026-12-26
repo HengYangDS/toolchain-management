@@ -4,6 +4,7 @@ import copy
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from plan_fixtures import OLD, env_for, fake_run
@@ -109,6 +110,22 @@ class HomebrewPlan(unittest.TestCase):
         table = replies()
         table.update(extra or {})
         return env_for(self.root, tools or self.tools, replies=table, gh=gh_fn)
+
+    def test_a_plan_for_formulae_and_casks_reads_brew_outdated_once(self):
+        env = self.env()
+        inner, calls = env.run, []
+
+        def run(cmd, timeout, env_vars=None):
+            if list(cmd[:2]) == ["brew", "outdated"]:
+                calls.append(list(cmd))
+            return inner(cmd, timeout, env_vars)
+
+        built = plan.build(
+            replace(env, run=run),
+            {"kind": "upgrade", "targets": ["formula:jq", "cask:orca"], "packages": []},
+        )
+        self.assertEqual([a["key"] for a in built["actions"]], ["formula:jq", "cask:orca"])
+        self.assertEqual(len(calls), 1)
 
     def test_formula_upgrade_action(self):
         env = self.env()

@@ -1,11 +1,10 @@
 """Mac App Store apps, compared by App Store id."""
 
-import json
 import plistlib
 import re
 from pathlib import Path
 
-from toolchain_management.process import DEFAULT_TIMEOUT, Runner, checked
+from toolchain_management.process import DEFAULT_TIMEOUT, Runner, checked, parse_json
 
 LINE = re.compile(r"^\s*(\d+)\s+(.*?)\s+\(([^)]+)\)\s*$")
 
@@ -30,7 +29,7 @@ def reconcile(entries: tuple[dict, ...], run: Runner) -> dict:
 
 def records(out: str) -> list[dict]:
     """The JSON objects mas prints, one per line."""
-    return [json.loads(line) for line in out.splitlines() if line.strip()]
+    return [parse_json(line, "mas") for line in out.splitlines() if line.strip()]
 
 
 def installed(run: Runner) -> dict[str, dict]:

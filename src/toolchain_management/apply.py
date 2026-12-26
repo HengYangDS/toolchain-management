@@ -12,7 +12,7 @@ import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 
-from toolchain_management import gates
+from toolchain_management import gates, plan_rollback
 from toolchain_management import plan as planning
 from toolchain_management.catalog import Check
 from toolchain_management.channels import go, homebrew, mas, mise, npm, pnpm, uv
@@ -393,7 +393,7 @@ def report(result: dict) -> str:
 
 def _undo(result: dict) -> str:
     ran = [item for item in result["actions"] if item["status"] != "not_run"]
-    rollbackable = [item for item in ran if item.get("channel") not in ("cask", "mas")]
+    rollbackable = [item for item in ran if item.get("channel") not in plan_rollback.NO_ROLLBACK]
     casks = [item for item in ran if item.get("channel") == "cask"]
     apps = [item for item in ran if item.get("channel") == "mas"]
     parts = []

@@ -16,9 +16,10 @@ def _plan_homebrew(
     names: list[str] | None,
     observations: dict,
     actions: list[dict],
+    records: dict[str, list[dict]],
 ) -> None:
     entries = {entry["name"]: entry for entry in env.catalog.entries(kind)}
-    records = homebrew.outdated(env.run)[kind]
+    records = records[kind]
     if kind == "formula":
         # brew upgrade also moves outdated dependents and dependencies, which no action names.
         observations["formula"] = {"outdated": [record["name"] for record in records]}

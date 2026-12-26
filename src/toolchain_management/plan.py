@@ -20,7 +20,7 @@ SUPPORTED = ("uv", "npm", "mise", "pnpm", "go", "mas", "formula", "cask")
 COMPILE_TIMEOUT = 600
 NOTHING_LISTED = "the channel lists no newer version"
 MAY_HIDE = {
-    **dict.fromkeys(("uv", "npm"), "; it hides any that is still inside the release age"),
+    "uv": "; it hides any that is still inside the release age",
     "mise": "; it hides any that is still inside the release age, unless the tool is exempt",
     "cask": "; Homebrew may leave out an app that updates itself",
 }
@@ -157,11 +157,8 @@ def report(plan: dict, path: Path | None = None) -> str:
             line += f", published {action['published']}"
         lines.append(line)
         for change in action.get("closure", []):
-            if change["name"] != action["name"] or action["channel"] == "uv":
-                if change["name"] != action["name"]:
-                    lines.append(
-                        f"      moves {change['name']}: {change['from']} -> {change['to']}"
-                    )
+            if change["name"] != action["name"]:
+                lines.append(f"      moves {change['name']}: {change['from']} -> {change['to']}")
         for command in action["commands"]:
             lines.append("      command: " + " ".join(command))
         for note in action.get("notes", []):

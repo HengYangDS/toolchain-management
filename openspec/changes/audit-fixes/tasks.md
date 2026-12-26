@@ -1,11 +1,11 @@
 ## 1. npm release age in the plan
 
-- [x] 1.1 Give npm's 0-h release-age environment one name and pass it from the census and `_plan_npm`; drop `npm` from `MAY_HIDE`; done when a plan test sees a young npm action with its publish time and apply refuses it on the age gate.
+- [x] 1.1 Give npm's 0-h release-age environment one name and pass it from the census and `_plan_npm`; drop `npm` from `MAY_HIDE`; and exclude only the action's own package from npm's age when it installs; done when a plan test sees a young npm action with its publish time and advisory input, an age-gate test refuses the young action, and an apply test sees the install environment.
 - [x] 1.2 Name the rule in the plan-and-apply specification and the upgrade guide; done when a test of the named target with no newer version reads the shorter note.
 
 ## 2. Unreadable package-manager output
 
-- [x] 2.1 Add `process.parse_json` and use it for npm outdated, mise `ls`, mise `config ls`, pnpm `ls` and mas; catch `ValueError` on both uv receipt reads; done when tests for an invalid npm answer and an unreadable uv receipt exit 2 naming the command.
+- [x] 2.1 Add `process.parse_json` and use it for npm outdated, mise `ls`, mise `config ls`, pnpm `ls` and mas; catch `ValueError` on both uv receipt reads; done when tests for each reader and for an unreadable uv receipt pass, and the CLI exits 2 naming `npm outdated` on an invalid npm answer.
 - [x] 2.2 Name the rule in the plan-and-apply specification; done when OpenSpec validation passes.
 
 ## 3. Smaller fixes
@@ -16,7 +16,7 @@
 ## 4. Verification
 
 - [ ] 4.1 Run `mise run check`; done when the suite, coverage, OpenSpec validation and Prettier pass.
-- [ ] 4.2 Have a reviewer who has not seen the Change read the whole diff; done when each finding is answered in code or in the design.
+- [x] 4.2 Have a reviewer who has not seen the Change read the whole diff; done when each finding is answered in code or in the design.
 
 ## Workflow follow-up
 

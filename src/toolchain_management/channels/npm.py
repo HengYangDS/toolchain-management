@@ -114,6 +114,13 @@ def prefix(npm: str, run: Runner) -> str:
     return checked(run([npm, "prefix", "-g"], 30, None), "npm prefix -g").strip()
 
 
+def install_env(name: str) -> dict[str, str]:
+    """The environment for installing a target the age gate approved: npm refuses an exact
+    version inside its own min-release-age, so it excludes only the named package and its
+    dependencies keep the age."""
+    return {"npm_config_min_release_age_exclude": name}
+
+
 def management_command(npm: str, name: str, version: str, allow_scripts: bool) -> list[str]:
     """Install one exact version of a global; lifecycle scripts only for a package the catalog
     marks as needing them."""

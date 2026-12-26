@@ -27,19 +27,19 @@ def reconcile(entries: tuple[dict, ...], run: Runner) -> dict:
     }
 
 
-def records(out: str) -> list[dict]:
+def records(out: str, what: str) -> list[dict]:
     """The JSON objects mas prints, one per line."""
-    return [parse_json(line, "mas") for line in out.splitlines() if line.strip()]
+    return [parse_json(line, what) for line in out.splitlines() if line.strip()]
 
 
 def installed(run: Runner) -> dict[str, dict]:
     out = checked(run(["mas", "list", "--json"], DEFAULT_TIMEOUT, None), "mas list --json")
-    return {str(record["adamID"]): record for record in records(out)}
+    return {str(record["adamID"]): record for record in records(out, "mas list --json")}
 
 
 def outdated(run: Runner) -> dict[str, dict]:
     out = checked(run(["mas", "outdated", "--json"], DEFAULT_TIMEOUT, None), "mas outdated")
-    return {str(record["adamID"]): record for record in records(out)}
+    return {str(record["adamID"]): record for record in records(out, "mas outdated --json")}
 
 
 def spotlight(run: Runner) -> bool:

@@ -294,7 +294,8 @@ def run(
         failed = False
         for command in item["commands"]:
             begun, mark = datetime.now(UTC), time.monotonic()
-            code, out, err = env.run(command, ACTION_TIMEOUT, gates.ACTION_ENV)
+            action_env = {**gates.ACTION_ENV, **item.get("env", {})}
+            code, out, err = env.run(command, ACTION_TIMEOUT, action_env)
             entry["runs"].append(
                 {
                     "command": command,
@@ -393,6 +394,7 @@ def report(result: dict) -> str:
 
 def _undo(result: dict) -> str:
     ran = [item for item in result["actions"] if item["status"] != "not_run"]
+    # A channel added to NO_ROLLBACK needs its own line of wording below.
     rollbackable = [item for item in ran if item.get("channel") not in plan_rollback.NO_ROLLBACK]
     casks = [item for item in ran if item.get("channel") == "cask"]
     apps = [item for item in ran if item.get("channel") == "mas"]

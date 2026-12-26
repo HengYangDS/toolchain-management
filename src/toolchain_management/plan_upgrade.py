@@ -321,6 +321,7 @@ def _plan_npm(env: Env, names: list[str] | None, observations: dict, actions: li
                         executable, raw, target, bool(entry.get("allow_scripts"))
                     )
                 ],
+                "env": npm.install_env(raw),
                 "verify": {"installed": target, "name": raw},
                 "in_use_paths": npm.tool_paths(prefix, raw),
                 "before": {"files": {}, "state": {"installed": frm}},

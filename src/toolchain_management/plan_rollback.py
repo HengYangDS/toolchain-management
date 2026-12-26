@@ -48,7 +48,7 @@ def _rollback_action(
         return _go_rollback(env, item, key, observations)
     if channel in NO_ROLLBACK:
         raise PlanError(f"no rollback offered for {key}: {NO_ROLLBACK[channel]}")
-    if channel in ("formula", "cask"):
+    if channel == "formula":
         return _homebrew_rollback(item, key)
     raise PlanError(f"no rollback for channel {channel!r}")
 
@@ -189,6 +189,7 @@ def _npm_rollback(env: Env, folder: Path, item: dict, key: str, observations: di
         "from": item.get("to"),
         "to": item.get("from"),
         "commands": [npm.management_command(executable, name, str(item.get("from")), allow)],
+        "env": npm.install_env(name),
         "verify": {"installed": item.get("from"), "name": name},
         "in_use_paths": npm.tool_paths(prefix, name),
         "before": {"files": {}, "state": {"installed": item.get("to")}},

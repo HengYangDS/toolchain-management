@@ -53,9 +53,12 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 - `toolchain plan upgrade` asks npm for outdated globals with `min-release-age` set to 0, as
   the census does, so a young npm release is planned with its publish time and judged by the
   age gate like the other channels; a named npm target says nothing newer only when npm
-  reports none.
-- A package manager's output that is not the JSON or TOML the product reads is a command
-  error naming the command and exit 2, instead of a traceback.
+  reports none. An npm action's environment excludes only its own package from npm's release
+  age, so a target the gate passed installs while its dependencies keep the age.
+- `toolchain plan` — and the re-plan `toolchain apply` runs before its gates — reports package
+  manager output that is not the JSON or TOML it reads as a command error naming the command,
+  exit 2, instead of a traceback; census and reconcile report the same output as a channel
+  error.
 - A Homebrew plan reads `brew outdated --json=v2` once for formulae and casks; the plan
   report, the proof-bound gate, the mise global listing, the channels that offer no rollback
   and the uv receipt lookup each keep one condition, one name, one table or no silent

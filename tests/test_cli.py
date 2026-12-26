@@ -147,6 +147,28 @@ class Cli(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("Nothing to do.", out)
 
+    def test_plan_reports_unreadable_package_manager_output_as_a_usage_error(self):
+        policy = {
+            "age": {"source": "mise:minimum_release_age"},
+            "execution": {
+                "actors": ["host-supply-chain"],
+                "state_dir": str(Path(self.folder.name) / "state"),
+            },
+        }
+        write_catalog(
+            self.root,
+            {"mise": [{"name": "npm", "version": "12.2.3"}], "npm": [{"name": "oh"}]},
+            policy,
+        )
+        replies = {
+            ("mise", "settings", "get"): (0, "24h\n", ""),
+            ("mise", "which", "npm"): (0, "/opt/mise/npm\n", ""),
+            ("/opt/mise/npm", "outdated"): (1, "npm warn\nnot json", ""),
+        }
+        code, _, err = self.call("plan", "upgrade", "--catalog", str(self.root), replies=replies)
+        self.assertEqual(code, 2)
+        self.assertIn("cannot plan: npm outdated returned invalid JSON", err)
+
     def test_apply_needs_the_shown_digest_and_a_declared_actor(self):
         policy = {
             "age": {"source": "mise:minimum_release_age"},

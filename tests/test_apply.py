@@ -29,10 +29,13 @@ class Host:
         self.stays_old = stays_old
         self.touch = touch
         self.calls: list[list[str]] = []
+        self.install_env: dict | None = None
 
     def run(self, cmd, timeout, env=None):
         cmd = list(cmd)
         self.calls.append(cmd)
+        if cmd[:2] == ["npm", "install"]:
+            self.install_env = env
         if cmd[:2] == ["sysctl", "vm.swapusage"]:
             return 0, "total = 4.00G  used = 0.10G  free = 3.90G", ""
         if cmd[:2] == ["sysctl", "kern.memorystatus_vm_pressure_level"]:
@@ -137,6 +140,7 @@ class ApplyFlow(unittest.TestCase):
                 env, str(path), built["digest"], "host-supply-chain", frozenset(), ""
             )
         self.assertEqual(result["status"], "ok")
+        self.assertEqual(host.install_env["npm_config_min_release_age_exclude"], "oh")
         folder = Path(result["receipt_dir"])
         receipt = json.loads((folder / "receipt.json").read_text())
         self.assertEqual(receipt["status"], "ok")

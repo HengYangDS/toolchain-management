@@ -162,6 +162,43 @@ class UvPlan(UvCase):
         noted = plan.build(failing, {"kind": "upgrade", "targets": ["uv:alpha"], "packages": []})
         self.assertTrue(any("advisory query failed" in n for n in noted["actions"][0]["notes"]))
 
+    def test_rollback_with_an_unreadable_saved_receipt_is_refused(self):
+        folder = self.root / "state" / "receipts" / "r1"
+        (folder / "before" / "uv" / "alpha").mkdir(parents=True)
+        (folder / "before" / "uv" / "alpha" / "uv-receipt.toml").write_text(
+            "[tool\n", encoding="utf-8"
+        )
+        (folder / "before" / "uv" / "alpha" / "freeze.txt").write_text(
+            "alpha==1.0.0\n", encoding="utf-8"
+        )
+        (folder / "receipt.json").write_text(
+            json.dumps(
+                {
+                    "id": "r1",
+                    "status": "ok",
+                    "actions": [
+                        {
+                            "channel": "uv",
+                            "kind": "upgrade",
+                            "key": "uv:alpha",
+                            "name": "alpha",
+                            "from": "1.0.0",
+                            "to": "2.0.0",
+                            "status": "ok",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        env = env_for(
+            self.root, {"uv": [{"name": "alpha"}]}, replies=self.replies, writes=self.writes
+        )
+        with self.assertRaisesRegex(
+            plan.PlanError, "saved uv-receipt.toml of alpha cannot be read"
+        ):
+            plan.build(env, {"kind": "rollback", "receipt": "r1"})
+
     def test_unreadable_receipt_is_refused(self):
         self.receipt.write_text("[tool\n", encoding="utf-8")
         env = env_for(

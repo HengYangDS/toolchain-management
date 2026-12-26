@@ -137,7 +137,21 @@ class Others(unittest.TestCase):
             {"name": "moving", "version": "latest"},
             {"name": "gone", "version": "1"},
         )
-        r = mise.reconcile(entries, runner({("mise", "ls"): (0, json.dumps(data), "")}))
+        calls = []
+        r = mise.reconcile(
+            entries,
+            runner(
+                {
+                    ("mise", "-C", "/", "ls", "--global", "--json"): (
+                        0,
+                        json.dumps(data),
+                        "",
+                    )
+                },
+                calls,
+            ),
+        )
+        self.assertEqual(calls, [["mise", "-C", "/", "ls", "--global", "--json"]])
         self.assertEqual((r["missing"], r["undeclared"]), (["gone"], ["late"]))
         self.assertEqual(
             r["mismatch"],

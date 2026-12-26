@@ -10,9 +10,7 @@ from toolchain_management.process import DEFAULT_TIMEOUT, Fetcher, Runner, check
 
 
 def reconcile(entries: tuple[dict, ...], run: Runner) -> dict:
-    data = json.loads(
-        checked(run(["mise", "ls", "--global", "--json"], DEFAULT_TIMEOUT, None), "mise ls") or "{}"
-    )
+    data = global_rows(run)
     mismatches = []
     for entry in entries:
         rows = [row for row in data.get(entry["name"], []) if row.get("installed", True)]
@@ -48,11 +46,21 @@ def _difference(entry: dict, rows: list[dict]) -> dict | None:
 # --- Plan, apply and rollback -------------------------------------------------------------
 
 
-def rows(run: Runner) -> dict[str, list[dict]]:
-    """Every global tool's rows, from `mise ls --global --json`."""
+def global_rows(run: Runner) -> dict[str, list[dict]]:
+    """Every global tool's rows, listed from the root directory, where no project or home config
+    can shadow a global tool the caller's directory also pins."""
     return json.loads(
-        checked(run(["mise", "ls", "--global", "--json"], DEFAULT_TIMEOUT, None), "mise ls") or "{}"
+        checked(
+            run(["mise", "-C", "/", "ls", "--global", "--json"], DEFAULT_TIMEOUT, None),
+            "mise ls",
+        )
+        or "{}"
     )
+
+
+def rows(run: Runner) -> dict[str, list[dict]]:
+    """Every global tool's rows, from `mise -C / ls --global --json`."""
+    return global_rows(run)
 
 
 def latest(name: str, run: Runner) -> str:

@@ -50,6 +50,9 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- The mise channel lists the global tools with `mise -C / ls --global --json`, so a global
+  tool that the caller's directory also pins in its own mise config is no longer hidden from
+  `toolchain reconcile` and the plan.
 - The repository runs ETHOS 0.3.0-beta.1: `.config/mise/config.toml` declares it in place of
   0.2.0, and native `mise lock` holds it with the same three platforms. `openspec/config.yaml`
   gains the paradigm's shared design rule on derived measures and protected outcomes. The

@@ -114,10 +114,10 @@ class OtherChannels(unittest.TestCase):
             ]
         }
         replies = {
-            ("mise", "ls"): (0, json.dumps(rows), ""),
+            ("mise", "-C", "/", "ls"): (0, json.dumps(rows), ""),
             ("mise", "latest"): (0, f"0.30.0\n{latest}\n", ""),
             ("mise", "settings"): (0, json.dumps(list(exclude)), ""),
-            ("mise", "-C"): (
+            ("mise", "-C", str(Path.home()), "config"): (
                 0,
                 json.dumps(
                     [
@@ -184,7 +184,7 @@ class OtherChannels(unittest.TestCase):
                 ]
             },
             replies={
-                ("mise", "ls"): (
+                ("mise", "-C", "/", "ls"): (
                     0,
                     json.dumps(
                         {
@@ -201,7 +201,11 @@ class OtherChannels(unittest.TestCase):
                 ),
                 ("mise", "latest"): (0, "0.31.0\n", ""),
                 ("mise", "settings"): (0, "[]", ""),
-                ("mise", "-C"): (0, json.dumps([{"path": "/c", "tools": {"a": "1"}}]), ""),
+                ("mise", "-C", str(Path.home()), "config"): (
+                    0,
+                    json.dumps([{"path": "/c", "tools": {"a": "1"}}]),
+                    "",
+                ),
             },
         )
         self.assertEqual(

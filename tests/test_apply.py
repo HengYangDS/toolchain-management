@@ -384,16 +384,14 @@ class Verify(unittest.TestCase):
             "github:a/b": [{"version": "0.31.0", "requested_version": "0.31.0", "installed": True}]
         }
         replies = {
-            ("mise", "ls"): (0, json.dumps(rows), ""),
-            ("mise", "-C"): (
+            ("mise", "-C", "/", "ls"): (0, json.dumps(rows), ""),
+            ("mise", "-C", str(Path.home()), "config"): (
                 0,
                 json.dumps([{"path": str(config), "tools": {"github:a/b": "0.31.0"}}]),
                 "",
             ),
         }
-        env = self.env(
-            lambda cmd, t, e=None: replies[tuple(cmd[:2]) if cmd[1] != "ls" else ("mise", "ls")]
-        )
+        env = self.env(lambda cmd, t, e=None: replies[tuple(cmd[:4])])
         action = {
             "channel": "mise",
             "verify": {"installed": "0.31.0", "requested": "0.31.0", "name": "github:a/b"},

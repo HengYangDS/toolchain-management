@@ -454,6 +454,7 @@ uv = [
 # mise global tools, with the version requested in ~/.config/mise/config.toml.
 mise = [
   { name = "github:HengYangDS/architecture-publisher", version = "latest" },
+  { name = "github:HengYangDS/ethos", version = "0.3.0-beta.1" },
   { name = "npm", version = "12.2.3" },
 ]
 

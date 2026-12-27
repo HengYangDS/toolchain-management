@@ -50,6 +50,9 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- **The ETHOS pin is 0.3.0-beta.2** (OpenSpec Change `rebind-ethos-0-3-0-beta-2`): the pin
+  in `.config/mise/config.toml` and `.config/mise/mise.lock` move from 0.3.0-beta.1, which
+  brings the pre-push hook fix and the transform repair.
 - `toolchain plan upgrade` asks npm for outdated globals with `min-release-age` set to 0, as
   the census does, so a young npm release is planned with its publish time and judged by the
   age gate like the other channels; a named npm target says nothing newer only when npm

@@ -50,6 +50,10 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- **The ETHOS pin is 0.3.0-beta.3** (OpenSpec Change `rebind-ethos-0-3-0-beta-3`): the pin
+  in `.config/mise/config.toml` and `.config/mise/mise.lock` move from 0.3.0-beta.2, which
+  brings the change-scope gate fix, the rebuilt-tag publication fix and the rule-derived
+  selection reasons.
 - **The ETHOS pin is 0.3.0-beta.2** (OpenSpec Change `rebind-ethos-0-3-0-beta-2`): the pin
   in `.config/mise/config.toml` and `.config/mise/mise.lock` move from 0.3.0-beta.1, which
   brings the pre-push hook fix and the transform repair.

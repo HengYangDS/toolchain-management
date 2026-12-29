@@ -227,7 +227,9 @@ def _mise_rollback(env: Env, folder: Path, item: dict, key: str) -> dict:
         "name": name,
         "from": current.get("version", item.get("to")),
         "to": item.get("from"),
-        "commands": mise.upgrade_commands(name, wanted, config, env.run),
+        "commands": mise.upgrade_commands(
+            name, wanted, str(current.get("requested_version") or ""), config, env.run
+        ),
         "verify": verify,
         "in_use_paths": [str(current["install_path"])] if current.get("install_path") else [],
         "before": {

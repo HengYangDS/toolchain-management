@@ -35,14 +35,16 @@ class OtherChannels(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(RuntimeError, message):
                 call(bad)
 
-    def mise_env(self, entry_version="latest", exclude=(), latest="0.31.0", locked=False):
+    def mise_env(
+        self, entry_version="latest", exclude=(), latest="0.31.0", locked=False, requested="latest"
+    ):
         config = self.root / "mise.toml"
         config.write_text('[tools]\n"github:x/y" = "latest"\n', encoding="utf-8")
         rows = {
             "github:x/y": [
                 {
                     "version": "0.30.0",
-                    "requested_version": "latest",
+                    "requested_version": requested,
                     "install_path": "/mise/0.30.0",
                     "installed": True,
                 }
@@ -133,6 +135,14 @@ class OtherChannels(unittest.TestCase):
             ],
         )
 
+    def test_a_request_that_differs_from_the_version_plans_the_use_alone(self):
+        env, config = self.mise_env(requested="0.30.0")
+        (config.parent / "mise.lock").write_text("", encoding="utf-8")
+        action = plan.build(
+            env, {"kind": "upgrade", "targets": ["mise:github:x/y"], "packages": []}
+        )["actions"][0]
+        self.assertEqual(action["commands"], [["mise", "use", "--global", "github:x/y@latest"]])
+
     def test_an_older_latest_plans_nothing(self):
         env, _ = self.mise_env(latest="0.29.0")
         request = {"kind": "upgrade", "targets": ["mise:github:x/y"], "packages": []}
@@ -215,7 +225,12 @@ class OtherChannels(unittest.TestCase):
         self.assertEqual(action["verify"]["requested"], "0.30.0")
         self.assertEqual(action["to"], "0.30.0")
         (config.parent / "mise.lock").write_text("", encoding="utf-8")
-        locked = plan.build(env, {"kind": "rollback", "receipt": "r3"})["actions"][0]
+        unlocked_request = plan.build(env, {"kind": "rollback", "receipt": "r3"})["actions"][0]
+        self.assertEqual(
+            unlocked_request["commands"], [["mise", "use", "--global", "github:x/y@0.30.0"]]
+        )
+        asking, _ = self.mise_env(requested="0.30.0")
+        locked = plan.build(asking, {"kind": "rollback", "receipt": "r3"})["actions"][0]
         self.assertEqual(
             locked["commands"],
             [

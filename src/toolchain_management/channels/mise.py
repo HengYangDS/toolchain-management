@@ -84,11 +84,15 @@ def locked(run: Runner) -> bool:
     return out.strip() == "true"
 
 
-def upgrade_commands(name: str, version: str, config: Path, run: Runner) -> list[list[str]]:
-    """The commands for one global tool: when the global lockfile exists or locked mode is on,
-    mise resolves `@latest` from the lockfile, so the lock moves before the use."""
+def upgrade_commands(
+    name: str, version: str, requested: str, config: Path, run: Runner
+) -> list[list[str]]:
+    """The commands for one global tool. A lockfile entry decides a use only for the request it
+    was resolved for, so the lock moves first only when the config already asks for `version`;
+    when the request differs, `mise use` resolves the new request and a lock first would keep
+    the old specifier, which the use then refuses."""
     use = use_command(name, version)
-    if (config.parent / "mise.lock").is_file() or locked(run):
+    if requested == version and ((config.parent / "mise.lock").is_file() or locked(run)):
         return [["mise", "lock", "--global", f"{name}@{version}"], use]
     return [use]
 

@@ -50,6 +50,9 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- `README.md` names the reinstall (`uv tool install --force --offline
+~/projects/toolchain-management`) that a Change landed on `dev` needs before the `toolchain`
+  command on PATH carries it; the installed uv tool is a copy of the checkout.
 - A mise global upgrade or rollback runs `mise -C <home> lock --global <tool>@<version>` before
   `mise -C <home> use --global <tool>@<version>` when the global lockfile exists or locked mode
   is on and the global config already requests that version, because mise then resolves `@latest`

@@ -66,4 +66,7 @@ resolved. The command finds the catalog from
 `--catalog`, else from `catalog = "<dir>"` in `~/.config/toolchain-management/config.toml`.
 
 The command is installed as a uv tool from this checkout, and declared in the catalog like any
-other. Setting up a checkout and running the checks: [CONTRIBUTING.md](CONTRIBUTING.md).
+other. The install is a copy of the checkout, not editable, so a Change that lands on `dev`
+reaches the command on PATH only after `uv tool install --force --offline
+~/projects/toolchain-management`. Setting up a checkout and running the checks:
+[CONTRIBUTING.md](CONTRIBUTING.md).

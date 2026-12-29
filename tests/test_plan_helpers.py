@@ -288,7 +288,7 @@ class UvHelpers(unittest.TestCase):
         )
         self.assertEqual(
             mise.use_command("github:a/b", "latest"),
-            ["mise", "use", "--global", "github:a/b@latest"],
+            ["mise", "-C", str(Path.home()), "use", "--global", "github:a/b@latest"],
         )
         self.assertEqual(
             mise.latest("github:a/b", fake_run({("mise", "latest"): (0, "0.30.0\n0.31.0\n", "")})),

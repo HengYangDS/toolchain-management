@@ -68,8 +68,14 @@ def latest(name: str, run: Runner) -> str:
     return lines[-1]
 
 
+def global_command(*args: str) -> list[str]:
+    """A mise command from the home directory, so a project config in the caller's directory,
+    such as a repository's `locked = true`, does not apply to a global tool."""
+    return ["mise", "-C", str(Path.home()), *args]
+
+
 def use_command(name: str, version: str) -> list[str]:
-    return ["mise", "use", "--global", f"{name}@{version}"]
+    return global_command("use", "--global", f"{name}@{version}")
 
 
 def locked(run: Runner) -> bool:
@@ -93,7 +99,7 @@ def upgrade_commands(
     the old specifier, which the use then refuses."""
     use = use_command(name, version)
     if requested == version and ((config.parent / "mise.lock").is_file() or locked(run)):
-        return [["mise", "lock", "--global", f"{name}@{version}"], use]
+        return [global_command("lock", "--global", f"{name}@{version}"), use]
     return [use]
 
 

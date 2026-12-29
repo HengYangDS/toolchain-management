@@ -50,12 +50,14 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
-- A mise global upgrade or rollback runs `mise lock --global <tool>@<version>` before `mise use
---global <tool>@<version>` when the global lockfile exists or locked mode is on and the global
-  config already requests that version, because mise then resolves `@latest` from the lockfile;
-  when the config's request differs, the plan runs the `mise use` alone, because `mise lock`
-  would record the old request's specifier and the use then refuses the new one (receipt
-  `20261229T060526Z-47d8583f`).
+- A mise global upgrade or rollback runs `mise -C <home> lock --global <tool>@<version>` before
+  `mise -C <home> use --global <tool>@<version>` when the global lockfile exists or locked mode
+  is on and the global config already requests that version, because mise then resolves `@latest`
+  from the lockfile; when the config's request differs, the plan runs the `mise -C <home> use`
+  alone, because `mise lock` would record the old request's specifier and the use then refuses
+  the new one (receipt `20261229T060526Z-47d8583f`). Both commands run from the home directory,
+  so a project's `locked = true` in the caller's directory does not refuse them (receipt
+  `20261229T082244Z-0e8d2adc`).
 - **The ETHOS pin is 0.3.0-beta.3** (OpenSpec Change `rebind-ethos-0-3-0-beta-3`): the pin
   in `.config/mise/config.toml` and `.config/mise/mise.lock` move from 0.3.0-beta.2, which
   brings the change-scope gate fix, the rebuilt-tag publication fix and the rule-derived

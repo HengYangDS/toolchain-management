@@ -88,7 +88,7 @@ class OtherChannels(unittest.TestCase):
         self.assertEqual(
             (action["from"], action["to"], action["requested"]), ("0.30.0", "0.31.0", "latest")
         )
-        self.assertEqual(action["commands"], [["mise", "use", "--global", "github:x/y@latest"]])
+        self.assertEqual(action["commands"], [mise.use_command("github:x/y", "latest")])
         self.assertEqual(action["published"], OLD)
         self.assertIsNone(action["catalog_followup"])
         self.assertEqual(action["before"]["files"]["mise/config.toml"], config.read_text())
@@ -117,8 +117,8 @@ class OtherChannels(unittest.TestCase):
         self.assertEqual(
             action["commands"],
             [
-                ["mise", "lock", "--global", "github:x/y@latest"],
-                ["mise", "use", "--global", "github:x/y@latest"],
+                mise.global_command("lock", "--global", "github:x/y@latest"),
+                mise.use_command("github:x/y", "latest"),
             ],
         )
 
@@ -130,8 +130,8 @@ class OtherChannels(unittest.TestCase):
         self.assertEqual(
             action["commands"],
             [
-                ["mise", "lock", "--global", "github:x/y@latest"],
-                ["mise", "use", "--global", "github:x/y@latest"],
+                mise.global_command("lock", "--global", "github:x/y@latest"),
+                mise.use_command("github:x/y", "latest"),
             ],
         )
 
@@ -141,7 +141,7 @@ class OtherChannels(unittest.TestCase):
         action = plan.build(
             env, {"kind": "upgrade", "targets": ["mise:github:x/y"], "packages": []}
         )["actions"][0]
-        self.assertEqual(action["commands"], [["mise", "use", "--global", "github:x/y@latest"]])
+        self.assertEqual(action["commands"], [mise.use_command("github:x/y", "latest")])
 
     def test_an_older_latest_plans_nothing(self):
         env, _ = self.mise_env(latest="0.29.0")
@@ -220,22 +220,20 @@ class OtherChannels(unittest.TestCase):
         )
         env, config = self.mise_env()
         action = plan.build(env, {"kind": "rollback", "receipt": "r3"})["actions"][0]
-        self.assertEqual(action["commands"], [["mise", "use", "--global", "github:x/y@0.30.0"]])
+        self.assertEqual(action["commands"], [mise.use_command("github:x/y", "0.30.0")])
         self.assertEqual(action["verify"]["config_sha256"], plan.sha(saved))
         self.assertEqual(action["verify"]["requested"], "0.30.0")
         self.assertEqual(action["to"], "0.30.0")
         (config.parent / "mise.lock").write_text("", encoding="utf-8")
         unlocked_request = plan.build(env, {"kind": "rollback", "receipt": "r3"})["actions"][0]
-        self.assertEqual(
-            unlocked_request["commands"], [["mise", "use", "--global", "github:x/y@0.30.0"]]
-        )
+        self.assertEqual(unlocked_request["commands"], [mise.use_command("github:x/y", "0.30.0")])
         asking, _ = self.mise_env(requested="0.30.0")
         locked = plan.build(asking, {"kind": "rollback", "receipt": "r3"})["actions"][0]
         self.assertEqual(
             locked["commands"],
             [
-                ["mise", "lock", "--global", "github:x/y@0.30.0"],
-                ["mise", "use", "--global", "github:x/y@0.30.0"],
+                mise.global_command("lock", "--global", "github:x/y@0.30.0"),
+                mise.use_command("github:x/y", "0.30.0"),
             ],
         )
 
@@ -266,7 +264,7 @@ class OtherChannels(unittest.TestCase):
         )
         env, _ = self.mise_env()
         action = plan.build(env, {"kind": "rollback", "receipt": "r4"})["actions"][0]
-        self.assertEqual(action["commands"], [["mise", "use", "--global", "github:x/y@0.30.0"]])
+        self.assertEqual(action["commands"], [mise.use_command("github:x/y", "0.30.0")])
         self.assertEqual(action["verify"]["requested"], "0.30.0")
         self.assertNotIn("config_sha256", action["verify"])
         self.assertTrue(any("latest" in note for note in action["notes"]))

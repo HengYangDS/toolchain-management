@@ -157,7 +157,7 @@ Run one batch at a time and finish its checks before the next.
 6. **Go tools**: `toolchain plan upgrade go:<name>`, then `toolchain apply` the same way. The plan
    installs the module proxy's latest version with `go install` and apply verifies the version the
    binary records; rollback reinstalls the previous version.
-7. **mise global tools**: `toolchain plan upgrade mise:<name>`, then `toolchain apply` the same way. The action runs `mise use -g <tool>@<version>` and apply verifies the installed version and the requested version. By hand: `mise use -g <tool>@<version>`.
+7. **mise global tools**: `toolchain plan upgrade mise:<name>`, then `toolchain apply` the same way. The action runs `mise use -g <tool>@<version>`, after `mise lock --global <tool>@<version>` when the global lockfile `~/.config/mise/mise.lock` exists or `locked` is on, because there the lockfile decides what `@latest` resolves to; apply verifies the installed version and the requested version. By hand: the same two commands.
 8. **App Store**: `toolchain plan upgrade mas:<name>`, then `toolchain apply` the same way. The plan
    refuses while the app is running or Spotlight indexing is off and offers no rollback; a TLS
    error is temporary, so plan and apply again once. Apply verifies the version in the app bundle.

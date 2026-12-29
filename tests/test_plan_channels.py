@@ -35,7 +35,7 @@ class OtherChannels(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(RuntimeError, message):
                 call(bad)
 
-    def mise_env(self, entry_version="latest", exclude=(), latest="0.31.0"):
+    def mise_env(self, entry_version="latest", exclude=(), latest="0.31.0", locked=False):
         config = self.root / "mise.toml"
         config.write_text('[tools]\n"github:x/y" = "latest"\n', encoding="utf-8")
         rows = {
@@ -52,6 +52,11 @@ class OtherChannels(unittest.TestCase):
             ("mise", "-C", "/", "ls"): (0, json.dumps(rows), ""),
             ("mise", "latest"): (0, f"0.30.0\n{latest}\n", ""),
             ("mise", "settings"): (0, json.dumps(list(exclude)), ""),
+            ("mise", "-C", str(Path.home()), "settings"): (
+                0,
+                "true\n" if locked else "false\n",
+                "",
+            ),
             ("mise", "-C", str(Path.home()), "config"): (
                 0,
                 json.dumps(
@@ -99,6 +104,33 @@ class OtherChannels(unittest.TestCase):
             plan.build(
                 excluded, {"kind": "upgrade", "targets": ["mise:github:x/y"], "packages": []}
             )["actions"][0]["exempt"]
+        )
+
+    def test_a_global_lockfile_moves_the_lock_before_the_use(self):
+        env, config = self.mise_env()
+        (config.parent / "mise.lock").write_text("", encoding="utf-8")
+        action = plan.build(
+            env, {"kind": "upgrade", "targets": ["mise:github:x/y"], "packages": []}
+        )["actions"][0]
+        self.assertEqual(
+            action["commands"],
+            [
+                ["mise", "lock", "--global", "github:x/y@latest"],
+                ["mise", "use", "--global", "github:x/y@latest"],
+            ],
+        )
+
+    def test_locked_mode_moves_the_lock_before_the_use(self):
+        env, _ = self.mise_env(locked=True)
+        action = plan.build(
+            env, {"kind": "upgrade", "targets": ["mise:github:x/y"], "packages": []}
+        )["actions"][0]
+        self.assertEqual(
+            action["commands"],
+            [
+                ["mise", "lock", "--global", "github:x/y@latest"],
+                ["mise", "use", "--global", "github:x/y@latest"],
+            ],
         )
 
     def test_an_older_latest_plans_nothing(self):
@@ -176,12 +208,21 @@ class OtherChannels(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        env, _ = self.mise_env()
+        env, config = self.mise_env()
         action = plan.build(env, {"kind": "rollback", "receipt": "r3"})["actions"][0]
         self.assertEqual(action["commands"], [["mise", "use", "--global", "github:x/y@0.30.0"]])
         self.assertEqual(action["verify"]["config_sha256"], plan.sha(saved))
         self.assertEqual(action["verify"]["requested"], "0.30.0")
         self.assertEqual(action["to"], "0.30.0")
+        (config.parent / "mise.lock").write_text("", encoding="utf-8")
+        locked = plan.build(env, {"kind": "rollback", "receipt": "r3"})["actions"][0]
+        self.assertEqual(
+            locked["commands"],
+            [
+                ["mise", "lock", "--global", "github:x/y@0.30.0"],
+                ["mise", "use", "--global", "github:x/y@0.30.0"],
+            ],
+        )
 
     def test_mise_rollback_of_a_latest_entry_asks_for_the_saved_version(self):
         state = self.root / "state"

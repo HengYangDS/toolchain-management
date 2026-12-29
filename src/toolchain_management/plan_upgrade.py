@@ -465,7 +465,7 @@ def _plan_mise(env: Env, names: list[str] | None, observations: dict, actions: l
                 "advisories": advisory_ids,
                 "exempt": bool(entry.get("owner_exempt")) or raw in excluded,
                 "closure": [{"name": raw, "from": installed, "to": target}],
-                "commands": [mise.use_command(raw, want)],
+                "commands": mise.upgrade_commands(raw, want, config, env.run),
                 "verify": {"installed": target, "requested": want, "name": raw},
                 "in_use_paths": [str(install_path)] if install_path else [],
                 "before": {

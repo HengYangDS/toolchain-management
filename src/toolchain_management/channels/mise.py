@@ -72,6 +72,27 @@ def use_command(name: str, version: str) -> list[str]:
     return ["mise", "use", "--global", f"{name}@{version}"]
 
 
+def locked(run: Runner) -> bool:
+    """Whether the home directory's mise settings run in locked mode."""
+    try:
+        out = checked(
+            run(["mise", "-C", str(Path.home()), "settings", "get", "locked"], 30, None),
+            "mise settings get locked",
+        )
+    except RuntimeError:
+        return False
+    return out.strip() == "true"
+
+
+def upgrade_commands(name: str, version: str, config: Path, run: Runner) -> list[list[str]]:
+    """The commands for one global tool: when the global lockfile exists or locked mode is on,
+    mise resolves `@latest` from the lockfile, so the lock moves before the use."""
+    use = use_command(name, version)
+    if (config.parent / "mise.lock").is_file() or locked(run):
+        return [["mise", "lock", "--global", f"{name}@{version}"], use]
+    return [use]
+
+
 def global_config(run: Runner) -> Path:
     """The global config file mise writes, listed from the home directory to skip project files."""
     files = parse_json(

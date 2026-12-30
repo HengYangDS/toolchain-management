@@ -1,10 +1,10 @@
 ## 1. Declare the mirror
 
-- [ ] 1.1 `.ethos/release.toml`: the `[release]` table gains `mirror = "accepted_ff"`; done when `ethos status` passes and the following closeout fast-forwards `main` to the accepted head.
+- [x] 1.1 `.ethos/release.toml`: the `[release]` table gains `mirror = "accepted_ff"`; done when `ethos status` passes and the following closeout fast-forwards `main` to the accepted head.
 
 ## 2. Verification
 
-- [ ] 2.1 Run `mise run check`; done when the suite, OpenSpec validation and Prettier pass.
+- [x] 2.1 Run `mise run check`; done when the suite, OpenSpec validation and Prettier pass.
 
 ## Workflow follow-up
 

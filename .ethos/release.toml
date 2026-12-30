@@ -1,3 +1,6 @@
+[release]
+mirror = "accepted_ff"
+
 [[publication.peers]]
 id = "github"
 provider = "github"

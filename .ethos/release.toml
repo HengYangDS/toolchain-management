@@ -1,3 +1,6 @@
+[protected_refs]
+branches = ["main", "dev"]
+
 [release]
 mirror = "accepted_ff"
 

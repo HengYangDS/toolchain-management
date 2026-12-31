@@ -421,7 +421,7 @@ npm = [
 # `extras`, extra requirements in `with`, and `hold` gives the census's reason.
 uv = [
   { name = "agent-reach", path = "vendor/agent-reach161/agent_reach-1.6.1-py3-none-any.whl", with = ["feedparser-sgmllib @ file://vendor/agent-reach161/feedparser_sgmllib-2.1.0-py3-none-any.whl", "feedparser @ file://vendor/agent-reach161/feedparser-6.0.14-py3-none-any.whl"] },
-  { name = "arize-phoenix", spec = "==23.4.0" },
+  { name = "arize-phoenix", spec = "==23.5.0" },
   { name = "bilibili-cli" },
   { name = "browser-use", spec = "==1.0.12" },
   { name = "cisco-ai-skill-scanner", spec = "==2.3.4" },
@@ -433,7 +433,7 @@ uv = [
   { name = "glmocr", extras = ["layout"] },
   { name = "graphifyy", extras = ["mcp", "sql"], spec = "==0.9.137" },
   { name = "hindsight-embed", spec = "==1.4.1", with = ["hindsight-api==1.4.1"], moves_with = ["hindsight-api"], hold = "pinned on the owner's decision; moves only when the owner asks, with hindsight-api" },
-  { name = "inspect-ai", spec = "==0.3.298", with = ["brotli==1.2.1", "gepa==0.1.4", "openai==3.58.0"] },
+  { name = "inspect-ai", spec = "==0.3.299", with = ["brotli==1.2.1", "gepa==0.1.4", "openai==3.58.0"] },
   { name = "laya-apple", extras = ["serve"], spec = "==1.7.0" },
   { name = "markitdown", extras = ["docx", "outlook", "pdf", "pptx", "xls", "xlsx"], spec = "==0.1.10", hold = "its receipt's constraints hold it; moves like a pinned tool" },
   { name = "mlx-audio", spec = "==0.6.13" },

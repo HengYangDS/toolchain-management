@@ -50,6 +50,8 @@ rollback` reinstalls the previous version. A `tap:` target stays refused; taps a
 
 ### Changed
 
+- **The ETHOS pin is 0.3.0-beta.4** (OpenSpec Change `rebind-ethos-0-3-0-beta-4`): the pin
+  in `.config/mise/config.toml` and `.config/mise/mise.lock` move from 0.3.0-beta.3.
 - `README.md` names the reinstall (`uv tool install --force --offline
 ~/projects/toolchain-management`) that a Change landed on `dev` needs before the `toolchain`
   command on PATH carries it; the installed uv tool is a copy of the checkout.

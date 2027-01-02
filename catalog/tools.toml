@@ -428,7 +428,7 @@ uv = [
   { name = "cli-anything-blender", spec = "==1.0.0" },
   { name = "cli-anything-hub", spec = "==0.4.1" },
   { name = "code-review-graph", spec = "==2.4.0.1" },
-  { name = "diff-cover", spec = "==12.1.2" },
+  { name = "diff-cover", spec = "==12.1.3" },
   { name = "files-to-prompt" },
   { name = "glmocr", extras = ["layout"] },
   { name = "graphifyy", extras = ["mcp", "sql"], spec = "==0.9.139" },
